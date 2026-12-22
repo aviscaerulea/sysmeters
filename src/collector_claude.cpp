@@ -72,10 +72,7 @@ static constexpr uint64_t NUDGE_RETRY_INTERVAL_MS = 30 * 60 * 1000;
 // 使い切った間隙は要因解消後も発火せず、アプリ再起動まで nudge が止まる構造が残るため
 static constexpr uint64_t NUDGE_REARM_INTERVAL_MS = 5ULL * 60 * 60 * 1000;
 
-// 2 つの resets_ts がこの秒数以内の差なら同一ウィンドウ（同一間隙）とみなす。
-// Usage API の resets_at は応答ごとに秒未満が揺れ、statusline は epoch 秒のため、同じウィンドウでも数秒ずれ得る。
-// statusline 連携の同一ウィンドウ判定（accept_push_window）と nudge の同一間隙判定（claim_nudge）で共用する
-static constexpr time_t PUSH_SAME_WINDOW_TOLERANCE_SEC = 60;
+static constexpr time_t NUDGE_SAME_GAP_TOLERANCE_SEC = 60;
 
 // 5h/7d 履歴サンプルの最小間隔（秒）。apply_result はこれより短い間隔では履歴へ追加しない。
 // statusline 連携の取り込み（最大 1 秒周期）で履歴が膨らみ、保存が毎秒走るのを防ぐ。
@@ -490,7 +487,7 @@ static void clear_negative_cache(const fs::path& path) {
 // - 再武装：前回発火から NUDGE_REARM_INTERVAL_MS 以上経過していたら新しい間隙とみなす
 // - 新しい間隙（キー変化または再武装）：許可し、発火回数を 1 から数え直す
 // - 同じ間隙の継続：NUDGE_MAX_ATTEMPTS 回まで再発火を許可する
-// キーの異同は PUSH_SAME_WINDOW_TOLERANCE_SEC 以内の差を同一とみなす許容差つきで比較する。
+// キーの異同は NUDGE_SAME_GAP_TOLERANCE_SEC 以内の差を同一とみなす許容差つきで比較する。
 // 過去の resets_at を返し続ける間隙形式では、応答ごとの秒未満の揺れでキーが ±1 秒ずれ、
 // 完全一致の比較では毎回「新しい間隙」になって発火回数の上限が効かないため。
 // 番兵 1 と実時刻の差は常に許容差を超えるため、番兵と実時刻は同一にならない
@@ -511,8 +508,8 @@ bool ClaudeCollector::claim_nudge(time_t key) {
     bool rearm = (last_nudge_tick_ != 0 && tick - last_nudge_tick_ >= NUDGE_REARM_INTERVAL_MS);
     const time_t key_diff = key - last_nudge_resets_ts_;
     const bool same_gap = last_nudge_resets_ts_ > 0 &&
-                          key_diff >= -PUSH_SAME_WINDOW_TOLERANCE_SEC &&
-                          key_diff <= PUSH_SAME_WINDOW_TOLERANCE_SEC;
+                          key_diff >= -NUDGE_SAME_GAP_TOLERANCE_SEC &&
+                          key_diff <= NUDGE_SAME_GAP_TOLERANCE_SEC;
     if (!same_gap || rearm) {
         last_nudge_resets_ts_ = key;
         nudge_attempts_       = 1;
@@ -885,58 +882,48 @@ static bool parse_push_window(const json& parent, const char* key, double& pct, 
     return pct >= 0.0 && rts > 0.0 && rts < PUSH_RESETS_TS_MAX;
 }
 
-// 連携値 1 ウィンドウ分を採用してよいか判定する
-//
-// 書き出し時刻（_ts）は「Claude Code が statusline を実行した時刻」で、使用率の観測時刻ではない。
-// 待機中のセッションも権限モード切替などで statusline を再実行し、最後に受けた古い使用率を
-// 新しい _ts 付きで書くため、_ts だけでは並走中の別セッションの新しい値を古い値が上書きし得る。
-// そこで同一ウィンドウ内では使用率が減らない性質を使い、表示中より低い値を捨てる。
-// 終了済み（resets_ts が過去）と、表示中より古いウィンドウの値も採らない。
-// 表示中のウィンドウが不明（cur_rts <= 0）なら、終了済みでない限り採る
-static bool accept_push_window(time_t push_rts, float push_pct, time_t cur_rts, float cur_pct, time_t now) {
-    if (push_rts <= now) return false;
-    if (cur_rts <= 0) return true;
-    time_t diff = push_rts - cur_rts;
-    if (diff > PUSH_SAME_WINDOW_TOLERANCE_SEC) return true;     // 新しいウィンドウ
-    if (diff < -PUSH_SAME_WINDOW_TOLERANCE_SEC) return false;   // 古いウィンドウ
-    return push_pct >= cur_pct;
+// 連携ファイルの 1 ウィンドウ分を記録し、同じセッションの前回値から変わったときだけ latest へ採用
+static bool take_changed_window(const json& push, const char* key, double ts, bool first_seen,
+                                ClaudePushWindow& seen, ClaudePushWindow& latest) {
+    double pct = 0.0, rts = 0.0;
+    if (!parse_push_window(push, key, pct, rts)) return false;
+    const ClaudePushWindow cur{ts, static_cast<float>(pct), static_cast<time_t>(rts)};
+    const bool changed = !first_seen && (cur.pct != seen.pct || cur.resets_ts != seen.resets_ts);
+    seen = cur;
+    if (!changed) return false;
+    latest = cur;
+    return true;
 }
 
-// statusline 連携値を m へ重ねる（result_mutex_ 保持中に呼ぶ）。1 ウィンドウでも重ねたら true
-//
-// 連携値（push_.ts）が m の 5h/7d データ（m.usage_ts）より新しいときだけ重ねる。
-// Usage API と statusline はどちらも同じサーバ側の使用率を映すため、時刻が新しい方が正しい。
-// ただし待機中セッションの古い値を除くため、ウィンドウごとに accept_push_window で再判定する。
-// ウィンドウ単位で重ねるのは、片方だけ欠ける・片方だけ古い場合があるため（採らないウィンドウは API 値を残す）。
-// Fable 等の専用 7d 枠・超過料金・プラン名・Err 表示は statusline に含まれないため触らない
+// 表示中のデータより新しい連携値をウィンドウ単位で m へ反映
 bool ClaudeCollector::overlay_push(ClaudeMetrics& m) const {
-    if (push_.ts <= static_cast<double>(m.usage_ts)) return false;
-    time_t now = static_cast<time_t>(now_ts());
-    bool applied = false;
-    if (push_.has5 && accept_push_window(push_.rts5, push_.pct5, m.five_h_resets_ts, m.five_h_pct, now)) {
-        m.five_h_pct       = push_.pct5;
-        m.five_h_resets_ts = push_.rts5;
-        format_reset_ts(push_.rts5, false, m.five_h_reset, _countof(m.five_h_reset));
-        applied = true;
+    const double base_ts = static_cast<double>(m.usage_ts);
+    const time_t now = static_cast<time_t>(now_ts());
+    auto usable = [&](const ClaudePushWindow& w) { return w.ts > base_ts && w.resets_ts > now; };
+    const bool use_five  = usable(push_.five_h);
+    const bool use_seven = usable(push_.seven_d);
+    if (!use_five && !use_seven) return false;
+
+    double applied_ts = base_ts;
+    if (use_five) {
+        m.five_h_pct       = push_.five_h.pct;
+        m.five_h_resets_ts = push_.five_h.resets_ts;
+        format_reset_ts(push_.five_h.resets_ts, false, m.five_h_reset, _countof(m.five_h_reset));
+        applied_ts = max(applied_ts, push_.five_h.ts);
     }
-    if (push_.has7 && accept_push_window(push_.rts7, push_.pct7, m.seven_d_resets_ts, m.seven_d_pct, now)) {
-        m.seven_d_pct       = push_.pct7;
-        m.seven_d_resets_ts = push_.rts7;
-        format_reset_ts(push_.rts7, true, m.seven_d_reset, _countof(m.seven_d_reset));
-        applied = true;
+    if (use_seven) {
+        m.seven_d_pct       = push_.seven_d.pct;
+        m.seven_d_resets_ts = push_.seven_d.resets_ts;
+        format_reset_ts(push_.seven_d.resets_ts, true, m.seven_d_reset, _countof(m.seven_d_reset));
+        applied_ts = max(applied_ts, push_.seven_d.ts);
     }
-    if (!applied) return false;
-    m.usage_ts = static_cast<time_t>(push_.ts);
+    m.usage_ts = static_cast<time_t>(applied_ts);
     format_fetched_at(m.usage_ts, m.fetched_at);
     m.avail = true;
     return true;
 }
 
-// statusline 連携ファイルの更新を取り込む
-//
-// 更新時刻が前回と変わったときだけ読む（1 秒周期の呼び出しで毎回 parse しないため）。
-// 読めない・_ts が無い・両ウィンドウとも欠落・取り込み済みの値に対して不採用のときは false。
-// pending_ へ重ねられたときだけ true を返す（pending_ への採否は overlay_push が判定する）。書き出し側は一時ファイルからの置換で書くため途中状態は読まない
+// statusline 連携ファイルの更新の取り込み
 bool ClaudeCollector::poll_statusline() {
     if (cache_push_path_.empty()) return false;
     std::error_code ec;
@@ -944,43 +931,18 @@ bool ClaudeCollector::poll_statusline() {
     if (ec || mtime == push_mtime_) return false;
     push_mtime_ = mtime;
 
-    json j = read_cache_raw(cache_push_path_);
-    if (j.is_null()) return false;
-    StatuslinePush p;
-    double pct = 0.0, rts = 0.0;
-    p.ts = json_num(j, "_ts", 0.0);
-    if ((p.has5 = parse_push_window(j, "five_hour", pct, rts))) {
-        p.pct5 = static_cast<float>(pct);
-        p.rts5 = static_cast<time_t>(rts);
-    }
-    if ((p.has7 = parse_push_window(j, "seven_day", pct, rts))) {
-        p.pct7 = static_cast<float>(pct);
-        p.rts7 = static_cast<time_t>(rts);
-    }
-    if (p.ts <= 0.0 || (!p.has5 && !p.has7)) return false;
+    const json j = read_cache_raw(cache_push_path_);
+    if (!j.is_object()) return false;
+    const std::string session = json_str(j, "session_id");
+    const double ts = json_num(j, "_ts", 0.0);
+    if (session.empty() || ts <= 0.0) return false;
 
-    // push_ へはウィンドウごとに accept_push_window を通った値だけを入れる。丸ごと置き換えると、
-    // 待機中セッションの古い値が採用済みの新しい値を消し、do_fetch の重ね直し（API キャッシュヒット時）で
-    // 表示が古いキャッシュ値へ巻き戻るため。_ts も 1 ウィンドウ以上採用したときだけ進める
-    // （不採用の書き込みで鮮度表示が進み、古い値が新しく見えるのを防ぐ）
     std::lock_guard<std::mutex> lock(result_mutex_);
-    time_t now = static_cast<time_t>(now_ts());
-    bool accepted = false;
-    if (p.has5 && accept_push_window(p.rts5, p.pct5, push_.has5 ? push_.rts5 : -1, push_.pct5, now)) {
-        push_.has5 = true;
-        push_.pct5 = p.pct5;
-        push_.rts5 = p.rts5;
-        accepted = true;
-    }
-    if (p.has7 && accept_push_window(p.rts7, p.pct7, push_.has7 ? push_.rts7 : -1, push_.pct7, now)) {
-        push_.has7 = true;
-        push_.pct7 = p.pct7;
-        push_.rts7 = p.rts7;
-        accepted = true;
-    }
-    if (!accepted) return false;
-    if (p.ts > push_.ts) push_.ts = p.ts;
-    return overlay_push(pending_);
+    const auto [it, first_seen] = push_seen_.try_emplace(session);
+    ClaudePush& seen = it->second;
+    const bool five_changed  = take_changed_window(j, "five_hour", ts, first_seen, seen.five_h, push_.five_h);
+    const bool seven_changed = take_changed_window(j, "seven_day", ts, first_seen, seen.seven_d, push_.seven_d);
+    return (five_changed || seven_changed) && overlay_push(pending_);
 }
 
 void ClaudeCollector::init(HWND notify_wnd, int account_index,
@@ -1200,6 +1162,8 @@ void write_claude_statusline(const std::string& stdin_json, const std::wstring& 
     try {
         json in = json::parse(stdin_json);
         if (!in.is_object()) return;
+        const std::string session = json_str(in, "session_id");
+        if (session.empty()) return;
         auto rl = in.find("rate_limits");
         if (rl == in.end() || !rl->is_object()) return;
         double pct = 0.0, rts = 0.0;
@@ -1208,6 +1172,7 @@ void write_claude_statusline(const std::string& stdin_json, const std::wstring& 
         if (parse_push_window(*rl, "seven_day", pct, rts))
             out["seven_day"] = {{"used_percentage", pct}, {"resets_at", rts}};
         if (out.is_null()) return;
+        out["session_id"] = session;
         out["_ts"] = now_ts();
     }
     catch (...) { return; }

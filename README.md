@@ -91,7 +91,7 @@ CPU は 0.9 秒間隔で各プロセスの使用時間の増分を測り、シ�
 
 ### Claude Code statusline 連携
 
-Claude Code の statusline から `sysmeters --statusline` へ statusline の入力をそのまま渡すと、5h / 7d の使用率とリセット時刻を応答のたびに即時反映します（Usage API の定期取得より新しい値だけを採用）。上位モデル専用枠、超過料金、プラン名は statusline の入力に含まれないため、従来どおり Usage API から取得します。
+Claude Code の statusline から `sysmeters --statusline` へ statusline の入力をそのまま渡すと、5h / 7d の使用率とリセット時刻の変化を応答のたびに即時反映します（Usage API の定期取得より新しい値だけを採用）。上位モデル専用枠、超過料金、プラン名は statusline の入力に含まれないため、従来どおり Usage API から取得します。
 
 statusline を使っていない場合は、Claude Code の `settings.json` に次のように指定します（statusline の表示は空になります）。
 
@@ -114,6 +114,9 @@ except (OSError, subprocess.SubprocessError):
 - 環境変数 `CLAUDE_CONFIG_DIR` が未設定か `~/.claude` ならメインに反映する
   - `[claude_sub] config_dir` に一致すればサブに反映する
   - どちらにも一致しない設定ディレクトリのセッションは反映しない
+- 使用率は、同じセッションの前回値から変わったときだけ反映する
+  - 待機中のセッションが送り続ける古い使用率で、リセット後の表示が元に戻るのを防ぐ
+  - セッションの最初の値は反映せず、次に値が変わるか Usage API を取得するまで待つ
 - statusline に使用率が届くのは Pro / Max プランのみで、それ以外では何も反映しない
 - `--statusline` 非対応の旧版を呼ぶと常駐中の sysmeters が終了するため、対応版へ更新してから設定する
 

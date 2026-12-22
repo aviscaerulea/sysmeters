@@ -4,9 +4,23 @@
 #include <windows.h>
 #include <atomic>
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
+
+// statusline 連携で受けた 1 ウィンドウ分の使用率
+struct ClaudePushWindow {
+    double ts        = 0.0;
+    float  pct       = 0.f;
+    time_t resets_ts = -1;
+};
+
+// statusline 連携で受けた 5h/7d の使用率
+struct ClaudePush {
+    ClaudePushWindow five_h;
+    ClaudePushWindow seven_d;
+};
 
 // Claude Code レートリミット情報とセッション数の収集
 //
@@ -20,7 +34,8 @@
 //     （保持期間は各 delta ウィンドウ幅に従う。7d はデフォルト 12h、5h は数分）
 // - statusline 連携：sysmeters.exe --statusline（write_claude_statusline）が書いた
 //   %LOCALAPPDATA%\sysmeters\claude-statusline{suffix}.json を poll_statusline() が 1 秒周期で取り込み、
-//   5h/7d を API 取得より早く反映する。Usage API 値と連携値のうち、時刻が新しい方を採る
+//   5h/7d を API 取得より早く反映する。同じセッションの前回値から変わった連携値だけを、
+//   Usage API 値より時刻が新しいときに採る
 //
 // アカウントごとに 1 インスタンスを持つ。
 // - account_index：WM_CLAUDE_DONE の wParam として送る識別子（0=Main, 1=Sub）
@@ -51,8 +66,11 @@ public:
     // 原子的更新はしない。保存に失敗しても現状同様、次回起動時は履歴なしからの復帰に退化する）
     void apply_result(ClaudeMetrics& out, int delta_window_min, int delta_window_7d_min);
 
-    // statusline 連携ファイルの更新を検知して pending_ へ重ねる（TIMER_FAST からメインスレッドで呼ぶ）
-    // 取り込んだ結果 pending_ が更新されたら true。呼び出し側は true のとき apply_result 経路を通す
+    // statusline 連携ファイルの更新の取り込み
+    // 1 秒周期でメインスレッドから呼ぶ。前回の呼び出しから更新がなければ何もしない。
+    // 値を採るのは、同じ session_id の前回値から使用率かリセット時刻が変わったウィンドウだけとする。
+    // 初めて見る session_id の値と、session_id のない値は採らない。
+    // 表示値が変わり得るとき true を返し、呼び出し側は apply_result を呼ぶ
     bool poll_statusline();
 
     // 2 段階終了：複数コレクタを並行停止できるよう、フラグ立てと join 待ちを分離
@@ -129,18 +147,8 @@ private:
     // 連携ファイルの前回取り込み時の更新時刻（変化したときだけ読み直す。メインスレッド専用）
     std::filesystem::file_time_type push_mtime_{};
 
-    // statusline 連携で取り込んだ 5h/7d（ウィンドウごとに欠落し得るため has5 / has7 で有無を持つ）
-    struct StatuslinePush {
-        double ts   = 0.0;     // 書き出し時刻（epoch 秒。0 = 未取り込み）
-        bool   has5 = false;
-        float  pct5 = 0.f;
-        time_t rts5 = -1;
-        bool   has7 = false;
-        float  pct7 = 0.f;
-        time_t rts7 = -1;
-    };
-    // poll_statusline（メインスレッド）が書き、do_fetch（バックグラウンドスレッド）も読むため result_mutex_ で保護する
-    StatuslinePush push_{};
+    ClaudePush push_{};
+    std::map<std::string, ClaudePush> push_seen_;
 
     // バックグラウンドで取得した結果（仮置き）
     ClaudeMetrics pending_{};
@@ -161,15 +169,14 @@ private:
     void run_nudge(bool presumed);
     // 直近 nudge プロセスの終了をノンブロッキングで確認し、終了していれば終了コードをログへ残す
     void reap_nudge();
-    // push_ が m の 5h/7d より新しければウィンドウ単位で重ね、重ねたら true（result_mutex_ 保持中に呼ぶ。
-    // 待機中セッションの古い値を捨てる判定を含む。詳細は実装側コメント参照）
+    // 表示中のデータより新しい連携値をウィンドウ単位で m へ反映（result_mutex_ の保持中に呼ぶ）
     bool overlay_push(ClaudeMetrics& m) const;
     std::string get_token();
 };
 
 // statusline の stdin JSON から 5h/7d を連携ファイルへ書き出す（sysmeters.exe --statusline 用）
 // CLAUDE_CONFIG_DIR が未設定または ~/.claude と一致すればメイン、sub_config_dir と一致すればサブへ書く。
-// どちらでもない、rate_limits の 5h/7d が両方無い、JSON 不正のときは何も書かない。
+// どちらでもない、session_id が無い、rate_limits の 5h/7d が両方無い、JSON 不正のときは何も書かない。
 // sub_config_dir はサブ無効時に空を渡す
 void write_claude_statusline(const std::string& stdin_json, const std::wstring& sub_config_dir);
 

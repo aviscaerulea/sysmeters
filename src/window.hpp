@@ -64,7 +64,7 @@ private:
     // 5h リセット通知の同一リセット判定の許容差（秒）。
     // Usage API の resets_at は応答ごとに秒未満が揺れ、秒へ切り捨てた five_h_resets_ts が 1 秒前後する。
     // 判定済みの値との差がこの秒数以内なら同じリセットとみなし、揺れによる二重通知を防ぐ。
-    // collector 側の statusline 同一ウィンドウ判定（PUSH_SAME_WINDOW_TOLERANCE_SEC）と同値
+    // collector 側の nudge の同一間隙判定（NUDGE_SAME_GAP_TOLERANCE_SEC）と同値
     static constexpr time_t RESET_NOTIFY_SAME_TS_TOLERANCE_SEC = 60;
 
     HWND hwnd_         = nullptr;

@@ -79,7 +79,7 @@ Displays 5h / 7d rate limit usage (horizontal bars), reset times, and session co
 
 ### Claude Code statusline Integration
 
-Passing the Claude Code statusline input as-is to `sysmeters --statusline` reflects 5h / 7d usage and reset times instantly on every response (only values newer than the periodic Usage API fetch are adopted). The dedicated quota for higher-tier models, extra usage charges, and the plan name are not included in the statusline input, so they are still fetched from the Usage API.
+Passing the Claude Code statusline input as-is to `sysmeters --statusline` reflects changes in 5h / 7d usage and reset times instantly on every response (only values newer than the periodic Usage API fetch are adopted). The dedicated quota for higher-tier models, extra usage charges, and the plan name are not included in the statusline input, so they are still fetched from the Usage API.
 
 If you do not use a statusline, specify the following in Claude Code's `settings.json` (the statusline itself will be empty).
 
@@ -101,6 +101,8 @@ except (OSError, subprocess.SubprocessError):
 
 - Unset `CLAUDE_CONFIG_DIR` or `~/.claude` is reflected as the main account, `[claude_sub] config_dir` as the sub
 - Sessions with any other config directory are not reflected
+- Usage is reflected only when it differs from the same session's previous value, so stale usage repeatedly sent by idle sessions does not undo a reset
+- The first value of a session is not reflected; the display waits until that value changes or the Usage API is fetched
 - Usage arrives in the statusline only for Pro / Max plans; otherwise nothing is reflected
 - An older version without `--statusline` support exits the running sysmeters, so update first
 
