@@ -183,8 +183,8 @@ Claude Code セクションは条件が多いため、色ごとに分けて整�
 ### 動作要件
 
 - Windows 11（64bit）
-- 管理者権限は不要
-- CPU 温度を表示するには **PawnIO ドライバ** のインストールが必要（`winget install namazso.PawnIO`）
+- 管理者権限は不要（CPU 温度の表示を除く）
+- CPU 温度を表示するには、**PawnIO ドライバ**（`winget install namazso.PawnIO`）の導入と、sysmeters の管理者権限での起動が必要
 
 ### 手順
 
@@ -255,7 +255,7 @@ config_dir = "C:\\Users\\xxx\\.claude-sub"
 ## 制限事項
 
 - GPU と VRAM の監視は NVIDIA GPU（NVML）のみに対応し、NVML が無い環境では該当セクションに `N/A` を表示
-- CPU 温度の表示には PawnIO ドライバが必要で、未導入の間は温度を表示しない
+- PawnIO ドライバが未導入の間と、sysmeters を通常の権限で起動している間は、CPU 温度を表示しない
 - Disk I/O の表示は固定ドライブ最大 8 台まで
 - ディスクの温度と書き込み量は NVMe SSD からのみ取得し、それ以外のディスクでは表示しない
 - Claude Code セクションは `claude login` によるログイン済みが前提で、未ログインの間は `Logout` を表示

@@ -4,8 +4,9 @@
 
 - Windows 11（64bit）
 - MSVC cl.exe（Visual Studio 2022 または Build Tools 2022）
-- 管理者権限不要
-- CPU 温度を表示するには PawnIO ドライバのインストールが必要（`winget install namazso.PawnIO`）
+- 管理者権限不要（CPU 温度の表示を除く）
+- CPU 温度を表示するには、PawnIO ドライバ（`winget install namazso.PawnIO`）の導入と、sysmeters の管理者権限での起動が必要
+  - PawnIO のデバイスは SYSTEM と管理者しか開けず、通常権限では `ERROR_ACCESS_DENIED` になる
 
 ## ビルド方法
 

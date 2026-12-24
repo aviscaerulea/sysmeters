@@ -168,8 +168,8 @@ For accounts billed for usage beyond the plan limit, the overage amount `$X.X` i
 ### Requirements
 
 - Windows 11 (64-bit)
-- Administrator privileges are not required
-- Displaying CPU temperature requires the **PawnIO driver** (`winget install namazso.PawnIO`)
+- Administrator privileges are not required, except for displaying CPU temperature
+- Displaying CPU temperature requires installing the **PawnIO driver** (`winget install namazso.PawnIO`) and running sysmeters as administrator
 
 ### Steps
 
@@ -239,7 +239,7 @@ config_dir = "C:\\Users\\xxx\\.claude-sub"
 ## Limitations
 
 - GPU and VRAM monitoring supports NVIDIA GPUs (NVML) only, and the corresponding sections show `N/A` in environments without NVML
-- Displaying CPU temperature requires the PawnIO driver; no temperature is shown until it is installed
+- CPU temperature is not shown while the PawnIO driver is not installed or while sysmeters is running without administrator privileges
 - Disk I/O display covers up to 8 fixed drives
 - Disk temperature and write volume are read from NVMe SSDs only, and are not displayed for other disks
 - The Claude Code section requires being logged in via `claude login`, and `Logout` is displayed while logged out

@@ -271,8 +271,7 @@ bool CpuCollector::init() {
 
     // --- PawnIO ドライバ経由の CPU 温度取得初期化 ---
     //
-    // PawnIO ドライバが未インストールの場合は temp_avail = false のまま（--℃ 表示）。
-    // NVML パターンと同様に、ドライバが利用可能な場合のみ温度を取得する。
+    // PawnIO のデバイスは SYSTEM と管理者しか開けないため、通常権限ではドライバがあっても失敗する。
 
     // デバイスオープン（\\.\PawnIO は PawnIO ドライバが作成する DosDevices シンボリックリンク）
     impl_->hdev_pawnio = CreateFileW(
@@ -285,7 +284,13 @@ bool CpuCollector::init() {
         nullptr);
 
     if (impl_->hdev_pawnio == INVALID_HANDLE_VALUE) {
-        log_error("PawnIO: device not found (install PawnIO driver for CPU temp)");
+        const DWORD err = GetLastError();
+        if (err == ERROR_ACCESS_DENIED) {
+            log_error("PawnIO: access denied (run sysmeters as administrator for CPU temp)");
+        }
+        else {
+            log_error("PawnIO: device not found (install PawnIO driver for CPU temp, err=%lu)", err);
+        }
         return pdh_ok;  // 温度なしで継続
     }
 

@@ -6,7 +6,7 @@
 //
 // PDH カウンタで全体使用率と論理コア別使用率を取得する。
 // PawnIO ドライバ（\\.\PawnIO）経由で Intel は MSR、AMD は SMN レジスタを読み取り CPU 温度を取得する。
-// PawnIO ドライバが未インストールの場合は temp_avail = false になる。
+// PawnIO ドライバが未インストールの場合と、管理者権限で起動していない場合は temp_avail = false になる。
 class CpuCollector {
 public:
     // PDH カウンタ、CPU 名、CPU 温度を項目ごとに初期化する。
