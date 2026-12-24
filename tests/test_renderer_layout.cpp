@@ -5,7 +5,7 @@
 #include "config.hpp"
 
 // Renderer::init() を呼ばずに compute_preferred_height / update_core_animation のみを検証する。
-// D2D/DWrite ポインタは nullptr のままだが、これらの 2 関数は描画リソースに触れない純関数。
+// D2D/DWrite ポインタは nullptr のままだが、これらの 2 関数は描画リソースに触れない。
 
 TEST_CASE("Renderer::compute_preferred_height: 全表示時は正の高さ") {
     Renderer r;
