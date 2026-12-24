@@ -44,5 +44,6 @@ task release
 ## 参考
 
 - README.md
+- constitution.md
 - spec.md
 - docs/gui-regression-test.md
