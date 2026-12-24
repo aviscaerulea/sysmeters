@@ -577,7 +577,7 @@ void ClaudeCollector::reap_nudge() {
 // presumed = false はフェッチ成功データで間隙を確認した通常発火、true はフェッチ失敗（ERR）中に
 // 監視対象の時計通過だけを根拠とする推定発火を示す。動作は同一でログ文言のみ区別する。
 //
-// メイン（config_dir_ 空）は親プロセス環境を継承して起動する。
+// メイン（config_dir_ 空）は親プロセス環境から CLAUDE_CONFIG_DIR を除いた環境で起動する。
 // サブ（config_dir_ 非空）は親プロセス環境 + CLAUDE_CONFIG_DIR=<config_dir_> を加えた一時環境で
 // 起動する。Claude CLI には --config-dir コマンドオプションが存在せず、設定ディレクトリの上書きは
 // CLAUDE_CONFIG_DIR 環境変数経由でのみ可能なため。sysmeters 自身のプロセス親環境は変更せず、
@@ -609,36 +609,33 @@ void ClaudeCollector::run_nudge(bool presumed) {
     std::vector<wchar_t> wcmd(static_cast<size_t>(wlen));
     MultiByteToWideChar(CP_UTF8, 0, nudge_cmd_.c_str(), -1, wcmd.data(), wlen);
 
-    // サブの場合は親環境変数 + CLAUDE_CONFIG_DIR を含む環境ブロックを構築する
+    // 親環境変数から CLAUDE_CONFIG_DIR を除いた環境ブロックを構築する。サブの場合だけ自前の値を加える。
+    // メインでも除くのは、sysmeters の起動元が別アカウントの値を持つと、そのアカウントで起動するため
     std::vector<wchar_t> env_block;
-    LPVOID lp_env = nullptr;
-    DWORD flags = CREATE_NO_WINDOW;
-    if (!config_dir_.empty()) {
-        LPWCH parent = GetEnvironmentStringsW();
-        if (!parent) {
-            log_error("claude nudge: GetEnvironmentStringsW failed (err=%lu)", GetLastError());
-            return;
+    LPWCH parent = GetEnvironmentStringsW();
+    if (!parent) {
+        log_error("claude nudge: GetEnvironmentStringsW failed (err=%lu)", GetLastError());
+        return;
+    }
+    const std::wstring key_eq = L"CLAUDE_CONFIG_DIR=";
+    for (const wchar_t* p = parent; *p; p += wcslen(p) + 1) {
+        size_t entry_len = wcslen(p);
+        // 既存の CLAUDE_CONFIG_DIR は除外する
+        if (entry_len >= key_eq.size() &&
+            _wcsnicmp(p, key_eq.c_str(), key_eq.size()) == 0) {
+            continue;
         }
-        const std::wstring key_eq = L"CLAUDE_CONFIG_DIR=";
-        for (const wchar_t* p = parent; *p; p += wcslen(p) + 1) {
-            size_t entry_len = wcslen(p);
-            // 既存の CLAUDE_CONFIG_DIR は除外し、自前で追加する
-            if (entry_len >= key_eq.size() &&
-                _wcsnicmp(p, key_eq.c_str(), key_eq.size()) == 0) {
-                continue;
-            }
-            env_block.insert(env_block.end(), p, p + entry_len);
-            env_block.push_back(L'\0');
-        }
-        FreeEnvironmentStringsW(parent);
+        env_block.insert(env_block.end(), p, p + entry_len);
+        env_block.push_back(L'\0');
+    }
+    FreeEnvironmentStringsW(parent);
 
+    if (!config_dir_.empty()) {
         env_block.insert(env_block.end(), key_eq.begin(), key_eq.end());
         env_block.insert(env_block.end(), config_dir_.begin(), config_dir_.end());
         env_block.push_back(L'\0');
-        env_block.push_back(L'\0');  // 環境ブロックは二重 NUL 終端
-        lp_env = env_block.data();
-        flags |= CREATE_UNICODE_ENVIRONMENT;
     }
+    env_block.push_back(L'\0');  // 環境ブロックは二重 NUL 終端
 
     STARTUPINFOW si{};
     si.cb = sizeof(si);
@@ -647,7 +644,7 @@ void ClaudeCollector::run_nudge(bool presumed) {
     PROCESS_INFORMATION pi{};
 
     if (CreateProcessW(nullptr, wcmd.data(), nullptr, nullptr, FALSE,
-                       flags, lp_env, nullptr, &si, &pi)) {
+                       CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, env_block.data(), nullptr, &si, &pi)) {
         CloseHandle(pi.hThread);
         nudge_proc_ = pi.hProcess;
     }
