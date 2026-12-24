@@ -44,7 +44,7 @@ struct GpuMetrics {
     float usage_pct    = 0.f;
     float temp_celsius = 0.f;
     bool  temp_avail   = false;         // 直近の更新で温度を取得できたか（温度未対応の GPU では常に false）
-    bool  avail        = false;         // NVML ロード成功フラグ
+    bool  avail        = false;         // 直近の更新で有効な値を取得できたか（取得失敗、デバイスロスト時は false）
     char  name[48]     = {};            // GPU 名（NVML 取得）
 
     // GPU 使用率トップのプロセス（トレイの「トッププロセス表示」ON 時のみ収集）
@@ -193,7 +193,7 @@ struct AllMetrics {
     VramMetrics vram;
     // 起動時に検出した固定ドライブ（レター昇順、最大 kMaxDiskDrives 台）
     // DiskCollector::init() 呼び出し前に要素数を確定させ、以後 resize しないこと
-    // （RingBuffer の履歴データがコピー・移動で破壊されるため）
+    // （DiskCollector が init に渡したドライブ列と同数・同順であることを前提に、添字で対応付けるため）
     std::vector<DiskMetrics> disks;
     NetMetrics       net;
     ClaudeMetrics claude_main;

@@ -90,7 +90,7 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
     col_ip_     = new IpCollector();
 
     // 固定ドライブの列挙（起動時 1 回のみ、ホットプラグ非対応）。
-    // 以後 metrics_->disks の resize は禁止（RingBuffer 履歴保護）
+    // 以後 metrics_->disks の resize は禁止（DiskCollector が同数・同順を前提に添字で対応付けるため）
     std::vector<char> disk_drives = DiskCollector::enumerate_fixed_drives(kMaxDiskDrives);
     metrics_->disks.resize(disk_drives.size());
     for (size_t i = 0; i < disk_drives.size(); ++i) metrics_->disks[i].drive = disk_drives[i];
