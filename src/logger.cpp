@@ -157,6 +157,11 @@ void log_init(const std::string& dir) {
             wcscpy_s(g_log_dir, exe);
     }
 
+    // SHCreateDirectoryExW は / を区切りと認めず作成に失敗するため、\ にそろえる
+    for (wchar_t* p = g_log_dir; *p; ++p) {
+        if (*p == L'/') *p = L'\\';
+    }
+
     // 多階層パスに対応するため再帰作成する（既存の場合は ERROR_ALREADY_EXISTS / ERROR_FILE_EXISTS で無視される）
     int dir_err = SHCreateDirectoryExW(nullptr, g_log_dir, nullptr);
     if (dir_err != ERROR_SUCCESS && dir_err != ERROR_ALREADY_EXISTS && dir_err != ERROR_FILE_EXISTS)
