@@ -851,7 +851,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
 
         // Used:・パーセンテージ用の Y オフセット（font_normal_ プレフィックスとベースラインを揃える）
         static constexpr float DISK_TEXT_DROP    = 3.f;
-        // R/W 数値部用の Y オフセット（視覚調整で Used: 群より 1px 下げる）
+        // R/W 数値部用の Y オフセット（視覚調整でパーセンテージより 1px 下げる。"Used:" ラベルよりは 1px 上になる）
         static constexpr float DISK_IO_TEXT_DROP = DISK_TEXT_DROP + 1.f;
         wchar_t buf[64];
         swprintf_s(buf, L"R %.1f  W %.1f MB/s", dm.read_mbps, dm.write_mbps);
