@@ -136,11 +136,17 @@ void log_init(const std::string& dir) {
     if (MultiByteToWideChar(CP_UTF8, 0, dir.c_str(), -1, wdir, MAX_PATH) == 0)
         wcscpy_s(wdir, L"logs");
 
-    // 絶対パス判定（ドライブレター "X:\" または "X:/" か UNC "\\\\" で始まる）
+    // 区切りを \ にそろえる。SHCreateDirectoryExW は / を区切りと認めず作成に失敗する。
+    // / 区切りの UNC パス（//server/share）も絶対パスと判定できるよう、判定より前に行う
+    for (wchar_t* p = wdir; *p; ++p) {
+        if (*p == L'/') *p = L'\\';
+    }
+
+    // 絶対パス判定（ドライブレター "X:\" か UNC "\\\\" で始まる）
     // 注意：シングルバックスラッシュ始まり（例：\Windows\Temp）や区切り無しドライブ相対パス（例：C:logs）は
     // Windows のカレントディレクトリ依存で挙動が予測しにくいため、相対パスとして exe ディレクトリ基準で展開する。
     size_t wlen = wcslen(wdir);
-    bool is_absolute = (wlen >= 3 && wdir[1] == L':' && (wdir[2] == L'\\' || wdir[2] == L'/')) ||
+    bool is_absolute = (wlen >= 3 && wdir[1] == L':' && wdir[2] == L'\\') ||
                        (wlen >= 2 && wdir[0] == L'\\' && wdir[1] == L'\\');
 
     if (is_absolute) {
@@ -155,11 +161,6 @@ void log_init(const std::string& dir) {
         // 連結結果が上限長を超える場合は exe ディレクトリ直下へフォールバック
         if (_snwprintf_s(g_log_dir, _TRUNCATE, L"%s%s", exe, wdir) < 0)
             wcscpy_s(g_log_dir, exe);
-    }
-
-    // SHCreateDirectoryExW は / を区切りと認めず作成に失敗するため、\ にそろえる
-    for (wchar_t* p = g_log_dir; *p; ++p) {
-        if (*p == L'/') *p = L'\\';
     }
 
     // 多階層パスに対応するため再帰作成する（既存の場合は ERROR_ALREADY_EXISTS / ERROR_FILE_EXISTS で無視される）
