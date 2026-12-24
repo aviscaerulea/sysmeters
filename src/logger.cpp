@@ -98,7 +98,7 @@ static void purge_old_logs() {
 // msg バッファへの vsnprintf は CS 外で行い、書き込み処理のみ CS で保護する。
 // msg はスタック変数のため、複数スレッドが同時呼び出しても干渉しない。
 static void log_write(const char* level, const char* fmt, va_list args) {
-    // メッセージ最大 1023 文字（終端 1 バイト含む）
+    // メッセージ最大 1023 バイト（終端 1 バイトを除く）
     static constexpr int MSG_BUF  = 1024;
     // タイムスタンプ（19） + ラベル（7） + スペース・改行（4）= 30 バイトのオーバーヘッド
     static constexpr int LINE_BUF = MSG_BUF + 64;
