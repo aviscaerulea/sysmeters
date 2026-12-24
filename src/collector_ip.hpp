@@ -40,6 +40,10 @@ private:
     std::atomic<bool> fetching_ = false;
     std::atomic<bool> shutting_down_ = false;  // 取得スレッドの読み取りループを早期中断させる
     HANDLE            fetch_thread_ = nullptr;
+    // update() の排他。タイマー（メインスレッド）と IP 変化の通知（スレッドプール）の両方から呼ばれ、
+    // fetch_thread_ を書き換えるため。shutdown() では取らない（通知の解除が update() の完了を待つため、
+    // 取るとデッドロックする）
+    std::mutex        update_mutex_;
     std::mutex result_mutex_;
     HANDLE notify_handle_       = nullptr;  // NotifyIpInterfaceChange の登録ハンドル
 

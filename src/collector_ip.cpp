@@ -131,6 +131,7 @@ void WINAPI IpCollector::on_ip_change(PVOID context,
 }
 
 void IpCollector::update() {
+    std::lock_guard<std::mutex> lock(update_mutex_);
     bool expected = false;
     if (!fetching_.compare_exchange_strong(expected, true)) return;
     if (fetch_thread_) {
