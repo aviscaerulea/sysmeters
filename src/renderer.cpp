@@ -527,6 +527,14 @@ float Renderer::draw_os(const OsMetrics& m, const AppConfig& cfg, float y) {
                 r.length        = len - r.startPosition;
                 layout->SetFontSize(16.f, r);
             }
+            // 長い OS 名が折り返して CPU の見出しへ重ならないよう、1 行に収めて末尾を省略記号にする
+            layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            IDWriteInlineObject* ellipsis = nullptr;
+            if (SUCCEEDED(dwrite_factory_->CreateEllipsisTrimmingSign(font_small_, &ellipsis))) {
+                const DWRITE_TRIMMING trimming = {DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+                layout->SetTrimming(&trimming, ellipsis);
+                ellipsis->Release();
+            }
             render_target_->DrawTextLayout(D2D1::Point2F(x, y), layout, brush_text_);
             layout->Release();
         }
