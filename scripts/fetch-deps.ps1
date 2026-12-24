@@ -16,7 +16,9 @@ $tomlDest = Join-Path $includeDir "toml.hpp"
 if (-not (Test-Path $tomlDest)) {
     Write-Host "Downloading toml11..."
     $tomlUrl = "https://raw.githubusercontent.com/ToruNiina/toml11/v4.2.0/single_include/toml.hpp"
-    Invoke-WebRequest -Uri $tomlUrl -OutFile $tomlDest
+    # 中断で不完全なファイルが最終パスに残ると、次回から取得を飛ばすため、取得し終えてから移す
+    Invoke-WebRequest -Uri $tomlUrl -OutFile "$tomlDest.tmp"
+    Move-Item -Path "$tomlDest.tmp" -Destination $tomlDest -Force
     Write-Host "  -> $tomlDest"
 }
 else {
@@ -28,7 +30,8 @@ $jsonDest = Join-Path $includeDir "json.hpp"
 if (-not (Test-Path $jsonDest)) {
     Write-Host "Downloading nlohmann/json..."
     $jsonUrl = "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp"
-    Invoke-WebRequest -Uri $jsonUrl -OutFile $jsonDest
+    Invoke-WebRequest -Uri $jsonUrl -OutFile "$jsonDest.tmp"
+    Move-Item -Path "$jsonDest.tmp" -Destination $jsonDest -Force
     Write-Host "  -> $jsonDest"
 }
 else {
@@ -40,7 +43,8 @@ $doctestDest = Join-Path $includeDir "doctest.h"
 if (-not (Test-Path $doctestDest)) {
     Write-Host "Downloading doctest..."
     $doctestUrl = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h"
-    Invoke-WebRequest -Uri $doctestUrl -OutFile $doctestDest
+    Invoke-WebRequest -Uri $doctestUrl -OutFile "$doctestDest.tmp"
+    Move-Item -Path "$doctestDest.tmp" -Destination $doctestDest -Force
     Write-Host "  -> $doctestDest"
 }
 else {
