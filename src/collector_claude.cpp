@@ -836,9 +836,9 @@ void ClaudeCollector::do_fetch() {
                     if (tier == "default_claude_ai")          return {0, "Free"};
                     // 既知 tier 判定をすべて通過した想定外の値を吸収する。将来追加プラン、Enterprise 等の
                     // 特殊枠、API レスポンス形式の変化が来た時の保険。生 tier 名を露出させても利用者に意味が
-                    // 伝わらないため "unknown" に統一する。rank=0 は Free と同列だが、走査側は `>` 比較で
-                    // 上書きするため、既知プラン（Free 含む）が同時に存在すればそちらが優先される。
-                    return {0, "unknown"};
+                    // 伝わらないため "unknown" に統一する。既知プラン（Free 含む）が同時に存在すれば、
+                    // 並び順によらずそちらを優先するよう、rank は Free より低くする。
+                    return {-1, "unknown"};
                 };
                 int best_rank = -1;
                 std::string label = "unknown";
