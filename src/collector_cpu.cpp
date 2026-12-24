@@ -12,7 +12,9 @@
 #pragma comment(lib, "bcrypt.lib")
 #include <intrin.h>
 
+#include <algorithm>
 #include <vector>
+#include <utility>
 #include <cstdio>
 #include <cstring>
 
@@ -117,6 +119,39 @@ static bool pawnio_call(HANDLE hdev, const char* fn, ULONG64 param, ULONG64& out
     return true;
 }
 
+// 論理コア別カウンタのインスタンス名（"NUMA ノード,ノード内インデックス"）を番号順に列挙する
+//
+// Processor Information の番号はプロセッサグループでなく NUMA ノードで振られ、ノード数や
+// ノードごとのコア数から組み立てた名前は実在しないことがある。そのため PDH が返す実在の名前を使う。
+// 登録前の一時クエリを使うのは、ワイルドカードのカウンタを常用のクエリに残さないため。
+// 生データの取得は 1 回のサンプリングで足りる。失敗時は空を返す
+static std::vector<std::pair<UINT, UINT>> enum_core_instances() {
+    std::vector<std::pair<UINT, UINT>> out;
+    PDH_HQUERY query = nullptr;
+    if (PdhOpenQuery(nullptr, 0, &query) != ERROR_SUCCESS) return out;
+
+    PDH_HCOUNTER counter = nullptr;
+    if (PdhAddEnglishCounterW(query, L"\\Processor Information(*)\\% Processor Time", 0, &counter) == ERROR_SUCCESS
+            && PdhCollectQueryData(query) == ERROR_SUCCESS) {
+        DWORD size = 0, count = 0;
+        if (PdhGetRawCounterArrayW(counter, &size, &count, nullptr) == PDH_MORE_DATA) {
+            std::vector<BYTE> buf(size);
+            auto* items = reinterpret_cast<PDH_RAW_COUNTER_ITEM_W*>(buf.data());
+            if (PdhGetRawCounterArrayW(counter, &size, &count, items) == ERROR_SUCCESS) {
+                for (DWORD i = 0; i < count; ++i) {
+                    // "_Total" と "0,_Total" は数値 2 つにならないため除かれる
+                    UINT node = 0, index = 0;
+                    if (swscanf_s(items[i].szName, L"%u,%u", &node, &index) == 2)
+                        out.emplace_back(node, index);
+                }
+            }
+        }
+    }
+    PdhCloseQuery(query);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 bool CpuCollector::init() {
     impl_ = new Impl();
 
@@ -137,20 +172,16 @@ bool CpuCollector::init() {
     //
     // レガシー \Processor オブジェクトは現在のプロセッサグループ（最大 64 論理プロセッサ）しか
     // 扱えないため、マルチグループ対応の Processor Information オブジェクトを使う。
-    // インスタンス名「グループ,コア」を番号から直接組み立てるため、登録順がコア番号順になる。
-    const WORD n_groups = GetActiveProcessorGroupCount();
-    for (WORD g = 0; g < n_groups; ++g) {
-        const DWORD group_cores = GetActiveProcessorCount(g);
-        for (DWORD i = 0; i < group_cores; ++i) {
-            wchar_t buf[64];
-            swprintf_s(buf, L"\\Processor Information(%u,%lu)\\%% Processor Time", g, i);
-            PDH_HCOUNTER hc = nullptr;
-            if (PdhAddEnglishCounterW(impl_->query, buf, 0, &hc) == ERROR_SUCCESS) {
-                impl_->counter_cores.push_back(hc);
-            }
-        }
+    // 番号順に登録するため、表示の並びも「ノード、ノード内インデックス」の順になる。
+    for (const auto& [node, index] : enum_core_instances()) {
+        wchar_t buf[64];
+        swprintf_s(buf, L"\\Processor Information(%u,%u)\\%% Processor Time", node, index);
+        PDH_HCOUNTER hc = nullptr;
+        if (PdhAddEnglishCounterW(impl_->query, buf, 0, &hc) == ERROR_SUCCESS)
+            impl_->counter_cores.push_back(hc);
     }
     impl_->core_count = static_cast<int>(impl_->counter_cores.size());
+    if (impl_->core_count == 0) log_error("CPU PDH: no per-core counters registered");
 
     PdhAddEnglishCounterW(impl_->query, PDH_SYSTEM_PROCESSES, 0, &impl_->counter_processes);
     PdhAddEnglishCounterW(impl_->query, PDH_SYSTEM_THREADS,   0, &impl_->counter_threads);
