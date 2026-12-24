@@ -58,9 +58,17 @@ tasks:
       - cp data/alert.wav out/
       - cp data/agent_reset.wav out/
       # アプリが読む local 設定は sysmeters.local.toml だけなので、CLAUDE.local.md 等の
-      # *.local.* を out/ へ複製しない。gitignore 対象で存在しない環境があるため失敗は無視する
-      - cmd: cp -f {{.APP_NAME}}.local.toml out/
-        ignore_error: true
+      # *.local.* を out/ へ複製しない。gitignore 対象で存在しない環境があるため、あるときだけ複製する。
+      # 元を消しても以前の複製は out/ に残り、設定として効き続ける。out/ 側を直接編集した設定かもしれない
+      # ため消さずに警告する（release が作る空ファイルは設定に影響しないため対象外）。
+      # コマンドを表示すると警告文が毎回画面に出て、実際の警告と見分けられないため silent にする
+      - cmd: |
+          if [ -f {{.APP_NAME}}.local.toml ]; then
+            cp -f {{.APP_NAME}}.local.toml out/
+          elif [ -s out/{{.APP_NAME}}.local.toml ]; then
+            echo "警告：{{.APP_NAME}}.local.toml はないが、以前の複製 out/{{.APP_NAME}}.local.toml が残っており設定として効く。不要なら削除すること" >&2
+          fi
+        silent: true
 
   build:
     desc: デバッグビルド（out/sysmeters.exe）
