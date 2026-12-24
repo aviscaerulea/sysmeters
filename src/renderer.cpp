@@ -844,7 +844,10 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         wchar_t buf[64];
         swprintf_s(buf, L"R %.1f  W %.1f MB/s", dm.read_mbps, dm.write_mbps);
         D2D1_RECT_F tr = D2D1::RectF(x + DISK_PREFIX_W, y + DISK_IO_TEXT_DROP, x + gw, y + LINE_H + DISK_IO_TEXT_DROP);
+        // 桁が増えたときに末尾が折り返してグラフへ重ならないよう、この描画の間だけ折り返しを止める
+        font_tiny_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         render_target_->DrawText(buf, static_cast<UINT32>(wcslen(buf)), font_tiny_, tr, brush_text_);
+        font_tiny_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
 
         float max_val = max(10.f, max(buf_max(dm.read_history), buf_max(dm.write_history)));
         D2D1_RECT_F gr = D2D1::RectF(x, y + LINE_H, x + gw, y + LINE_H + GRAPH_H);
