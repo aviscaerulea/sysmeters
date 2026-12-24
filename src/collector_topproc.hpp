@@ -36,6 +36,6 @@ private:
     struct Impl;
     Impl* impl_ = nullptr;
 
-    // 初回 update() 時に内部状態を確保する（表示 OFF で起動した場合に何も確保しないため遅延生成）
+    // 表示 ON の update() で未確保なら内部状態を確保する（表示 OFF の間は何も確保しないため遅延生成）
     void ensure_impl();
 };

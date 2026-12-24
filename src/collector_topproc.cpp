@@ -52,9 +52,10 @@ using NtQuerySystemInformationFn = LONG (NTAPI*)(ULONG, PVOID, ULONG, PULONG);
 
 // ntdll!NtQuerySystemInformation を 1 度だけ解決する
 //
-// 公式には未文書だが Windows NT 以降すべてでシグネチャが安定している。
+// 公式文書は将来の変更や廃止があり得るとしているが、Windows NT 以降すべてでシグネチャが安定している。
 // ntdll は全プロセスに必ずロード済みのため GetModuleHandleW で足りる。
-// 解決失敗時は nullptr を返し、CPU 側トップは恒久的に非表示となる。
+// 解決失敗時は nullptr を返し、CPU 側と GPU 側のトップがともに恒久的に非表示となる
+// （GPU 側も PID から exe 名の解決に同じスナップショットを使うため）。
 static NtQuerySystemInformationFn get_nt_query_sysinfo() {
     static const NtQuerySystemInformationFn fn = []() -> NtQuerySystemInformationFn {
         HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
@@ -105,8 +106,9 @@ struct TopProcCollector::Impl {
     DWORD     core_count   = 1;  // 論理コア数（全プロセッサグループ合計。% の分母）
 
     // GPU Engine ワイルドカードカウンタ。
-    // GPU 非搭載・カウンタ不在環境では query を nullptr のままにし、以後 GPU 側トップは
-    // 恒久的に非表示になる。再試行はしない（環境要因は起動中に変わらない）。
+    // GPU 非搭載・カウンタ不在環境では query を nullptr のままにし、表示 ON の間は GPU 側トップを
+    // 非表示のままにする。tick ごとの再試行はしない（環境要因は起動中にまず変わらない）。
+    // 表示を OFF から ON に戻したときは ensure_impl() が登録をやり直す。
     PDH_HQUERY        gpu_query   = nullptr;
     PDH_HCOUNTER      gpu_counter = nullptr;
     std::vector<BYTE> gpu_buf;      // PdhGetFormattedCounterArrayW の出力（tick 間で再利用）
