@@ -568,9 +568,9 @@ float Renderer::draw_cpu(const CpuMetrics& m, const MemMetrics& mem, const AppCo
     draw_area_graph(mem.hard_fault_history, 1000.f, gr, COL_HARD_FAULT);
     draw_area_graph(m.total_history, 100.f, gr, cfg.col_graph_fill, false);
 
-    // パーセンテージ（左寄せ、閾値超過で赤、font_xlarge_）
+    // パーセンテージ（左寄せ、閾値以上で赤、font_xlarge_）
     swprintf_s(buf, L"%4.1f%%", m.total_pct);
-    uint32_t cpu_text_col = (m.total_pct > cfg.warn_cpu_pct) ? COL_WARN_RED : cfg.col_text;
+    uint32_t cpu_text_col = (m.total_pct >= cfg.warn_cpu_pct) ? COL_WARN_RED : cfg.col_text;
     set_brush_color(brush_text_, cpu_text_col, 0.9f);
     D2D1_RECT_F ol = D2D1::RectF(x + 4.f, y + 4.f, x + ww - 4.f, y + GRAPH_H_LG - 4.f);
     render_target_->DrawText(buf, static_cast<UINT32>(wcslen(buf)), font_xlarge_, ol, brush_text_);
@@ -623,7 +623,7 @@ float Renderer::draw_cpu(const CpuMetrics& m, const MemMetrics& mem, const AppCo
         float core_x = x;
         for (int i = 0; i < N_CORES; ++i) {
             D2D1_RECT_F cr = D2D1::RectF(core_x, y, core_x + bar_w, y + CORE_BAR_H);
-            uint32_t core_col = (core_disp_[i] > cfg.warn_cpu_pct) ? COL_WARN_RED : cfg.col_cpu_core;
+            uint32_t core_col = (core_disp_[i] >= cfg.warn_cpu_pct) ? COL_WARN_RED : cfg.col_cpu_core;
             draw_vbar(core_disp_[i], cr, core_col);
             core_x += bar_w + GAP_BAR;
         }
@@ -698,9 +698,9 @@ float Renderer::draw_gpu(const GpuMetrics& m, const AppConfig& cfg, float y) {
     D2D1_RECT_F gr = D2D1::RectF(x, y, x + ww, y + GRAPH_H_LG);
     draw_area_graph(m.usage_history, 100.f, gr, cfg.col_graph_fill);
 
-    // パーセンテージ（左寄せ、閾値超過で赤、font_xlarge_）
+    // パーセンテージ（左寄せ、閾値以上で赤、font_xlarge_）
     swprintf_s(buf, L"%4.1f%%", m.usage_pct);
-    uint32_t gpu_text_col = (m.usage_pct > cfg.warn_gpu_pct) ? COL_WARN_RED : cfg.col_text;
+    uint32_t gpu_text_col = (m.usage_pct >= cfg.warn_gpu_pct) ? COL_WARN_RED : cfg.col_text;
     set_brush_color(brush_text_, gpu_text_col, 0.9f);
     D2D1_RECT_F ol = D2D1::RectF(x + 4.f, y + 4.f, x + ww - 4.f, y + GRAPH_H_LG - 4.f);
     render_target_->DrawText(buf, static_cast<UINT32>(wcslen(buf)), font_xlarge_, ol, brush_text_);
@@ -742,7 +742,7 @@ float Renderer::draw_mem_bar_section(const wchar_t* label, float usage_pct, floa
     float ww = static_cast<float>(cfg.win_width) - PAD * 2;
 
     // ヘッダ行（使用率は font_normal_ 左寄せ、GB は font_small_ 右寄せ）
-    uint32_t col = (usage_pct > cfg.warn_mem_pct) ? COL_WARN_RED : cfg.col_text;
+    uint32_t col = (usage_pct >= cfg.warn_mem_pct) ? COL_WARN_RED : cfg.col_text;
     wchar_t buf[64];
     swprintf_s(buf, L"%-6s%5.1f%%", label, usage_pct);
     set_brush_color(brush_text_, col);
@@ -772,7 +772,7 @@ float Renderer::draw_mem_bar_section(const wchar_t* label, float usage_pct, floa
 
     // バー：全体使用量を通常色で描画し、WSL 分を同系色の濃いオーバーレイで重ねる
     D2D1_RECT_F br = D2D1::RectF(x, y, x + ww - TOTAL_W - 4.f, y + BAR_H);
-    uint32_t bar_col = (usage_pct > cfg.warn_mem_pct) ? COL_WARN_RED : cfg.col_graph_fill;
+    uint32_t bar_col = (usage_pct >= cfg.warn_mem_pct) ? COL_WARN_RED : cfg.col_graph_fill;
     draw_hbar(usage_pct, 100.f, br, bar_col);
 
     if (wsl_gb > 0.f && total_gb > 0.f) {
@@ -869,7 +869,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
 
         // --- 右 1/3：Space（テキスト + バー + 容量テキスト縦積み）---
         float sx = x + gw + DISK_GAP;
-        uint32_t sp_col = (dm.used_pct > cfg.warn_disk_space_pct) ? COL_WARN_RED : cfg.col_text;
+        uint32_t sp_col = (dm.used_pct >= cfg.warn_disk_space_pct) ? COL_WARN_RED : cfg.col_text;
 
         // テキスト行（"Used:" は font_tiny_・補助情報トーン・右寄せ、パーセンテージは font_small_・条件付き色・右寄せ）
         // "Used:" は Sessions: 行とフォントサイズ・色を揃え、"100.0%" 分のスペースを空けて右に詰める
@@ -886,7 +886,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         draw_text_aligned(sbuf, font_small_, str, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
 
         // バー（LINE_H の下から BAR_H 分）
-        uint32_t bar_col = (dm.used_pct > cfg.warn_disk_space_pct) ? COL_WARN_RED : cfg.col_graph_fill;
+        uint32_t bar_col = (dm.used_pct >= cfg.warn_disk_space_pct) ? COL_WARN_RED : cfg.col_graph_fill;
         D2D1_RECT_F br = D2D1::RectF(sx, y + LINE_H + 2.f, sx + sw, y + LINE_H + 2.f + BAR_H);
         draw_hbar(dm.used_pct, 100.f, br, bar_col);
 
@@ -909,7 +909,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         if (show_smart) {
             wchar_t smuf[32];
             swprintf_s(smuf, L"%.1f GB/h", dm.smart_write_gbh);
-            uint32_t gbh_col = (dm.smart_write_gbh > cfg.warn_disk_gbh) ? COL_WARN_RED : cfg.col_text;
+            uint32_t gbh_col = (dm.smart_write_gbh >= cfg.warn_disk_gbh) ? COL_WARN_RED : cfg.col_text;
             set_brush_color(brush_text_, gbh_col, 0.45f);
             float st = gt + INFO_LINE_H - 6.f;
             D2D1_RECT_F smr = D2D1::RectF(sx, st, sx + sw, st + INFO_LINE_H);
