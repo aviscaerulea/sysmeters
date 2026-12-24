@@ -418,7 +418,7 @@ void CpuCollector::update(CpuMetrics& out) {
     }
     else {
         // AMD: SMN レジスタ THM_TCON_CUR_TMP（0x59800）から Tctl 温度を取得
-        // 温度 = (raw >> 21) * 125 / 1000、ビット 19 = オフセットフラグ（-49°C）
+        // 温度 = (raw >> 21) * 125 / 1000。ビット 19 が 1 か、ビット 17:16 が 3 のとき -49℃ 補正する
         if (impl_->hmutex_pci) {
             DWORD wr = WaitForSingleObject(impl_->hmutex_pci, 100);
             // WAIT_ABANDONED（前所有者の異常終了）でも所有権を得ているため通常と同様に続行する
@@ -435,7 +435,7 @@ void CpuCollector::update(CpuMetrics& out) {
             return;
         }
         float temp = static_cast<float>(raw >> 21) * 125.0f / 1000.0f;
-        if (raw & 0x80000) temp -= 49.0f;
+        if ((raw & 0x80000) || (raw & 0x30000) == 0x30000) temp -= 49.0f;
         out.temp_celsius = temp;
         out.temp_avail   = true;
     }
