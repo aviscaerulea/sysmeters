@@ -673,7 +673,8 @@ void ClaudeCollector::do_fetch() {
         if (lock.owns_lock() && my_gen == fetch_gen_.load()) reap_nudge();
     }
 
-    // 初回フェッチ時はネガティブキャッシュを削除して必ず API を叩く
+    // 初回フェッチ時はネガティブキャッシュを削除し、前回の失敗による取得抑止を解除する
+    // （TTL 内の正常キャッシュはそのまま使う）
     if (first_fetch_.load()) {
         clear_negative_cache(cache_usage_path_);
         clear_negative_cache(cache_plan_path_);
@@ -695,9 +696,9 @@ void ClaudeCollector::do_fetch() {
     }
 
     std::string token = get_token();
-    // トークン未取得＝ログアウト状態の判定。fetch_or_cache はトークン空だと HTTP を試みず
-    // 即 nullptr を返すため、失敗ログもネガティブキャッシュも残らない。表示側が通信障害の
-    // Err と区別して Logout を点灯できるよう、フラグとして毎フェッチで更新する
+    // トークン未取得＝ログアウト状態の判定。有効なキャッシュがなくトークンも空のとき、
+    // fetch_or_cache は HTTP を試みず nullptr を返すため、失敗ログもネガティブキャッシュも残らない。
+    // 表示側が通信障害の Err と区別して Logout を点灯できるよう、フラグとして毎フェッチで更新する
     result.token_missing = token.empty();
 
     // --- Usage API ---
@@ -902,7 +903,7 @@ static fs::path statusline_push_path(const fs::path& cache_dir, const std::strin
 
 // statusline 連携で受理する resets_at（epoch 秒）の上限（排他）。
 // parse_iso8601_utc の年上限 2200 に揃えた 2201-01-01T00:00:00Z。
-// 範囲外の値は format_reset_ts の gmtime_s を失敗させ、曜日配列の範囲外読み出しに至る。
+// gmtime_s の上限（3000 年頃）を超える値は format_reset_ts の変換を失敗させ、曜日配列の範囲外読み出しに至る。
 // 連携ファイルは同一ユーザの任意プロセスが書けるため、入力値は信用せずここで弾く
 static constexpr double PUSH_RESETS_TS_MAX = 7289654400.0;
 
@@ -1152,8 +1153,8 @@ static std::wstring read_process_env_var(DWORD pid, const std::wstring& name) {
 // パス末尾のセパレータを 1 文字除去する
 // GetFullPathNameW は入力の末尾セパレータ有無をそのまま結果に伝搬させるため、
 // TOML の config_dir と各プロセスの CLAUDE_CONFIG_DIR で末尾 "\" の有無が食い違うと
-// _wcsicmp が一致しなくなり、サブアカウント判定が失敗する。ドライブルート
-// （"X:\" や UNC "\\server\"）はセパレータ除去でパス意味論が変わるため、長さ 3 以下は温存する
+// _wcsicmp が一致しなくなり、サブアカウント判定が失敗する。
+// ドライブルート（"X:\"）はセパレータ除去でパス意味論が変わるため、長さ 3 以下は温存する
 static void strip_trailing_sep(wchar_t* path) {
     size_t len = wcslen(path);
     if (len > 3 && (path[len - 1] == L'\\' || path[len - 1] == L'/')) {
@@ -1384,8 +1385,9 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
         };
         bool pushed5 = out.five_h_avail  && push_and_trim(out.five_h_history,  out.five_h_pct,  delta_window_min);
         bool pushed7 = out.seven_d_avail && push_and_trim(out.seven_d_history, out.seven_d_pct, delta_window_7d_min);
-        // 7d 保持上限は (delta_window_7d_min + 1) 分 ≒ 12h、サンプル間隔の下限 30 秒で高々 1,500
-        // サンプル前後・百 KB 未満のため、push のたびに書いても実害がない
+        // 7d の保持時間は (delta_window_7d_min + 1) 分、サンプル間隔の下限は 30 秒なので、
+        // デフォルト（720 分）で約 12h・約 1,500 サンプル・百 KB 未満、設定上限（2880 分）でも
+        // 約 5,800 サンプル・百 KB 強に収まる。push のたびに書いても実害がない
         if (pushed5 || pushed7)
             save_history_cache(cache_hist_path_, out.five_h_history, out.seven_d_history);
     }
