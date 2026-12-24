@@ -855,7 +855,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         draw_area_graph(dm.read_history,  max_val, gr, cfg.col_disk_read);
         draw_area_graph(dm.write_history, max_val, gr, cfg.col_disk_write, false);
 
-        // NVMe 温度（グラフ右上オーバーレイ、SMART 有効かつ温度センサー実装済み時のみ）
+        // NVMe 温度（グラフ右上オーバーレイ、SMART と温度が有効な時のみ）
         if (dm.smart_avail && dm.smart_temp_avail) {
             wchar_t tbuf[16];
             swprintf_s(tbuf, L"%3.0f\u2103", dm.smart_temp_celsius);

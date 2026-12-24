@@ -19,7 +19,7 @@
 // STORAGE_PROPERTY_QUERY（PropertyId + QueryType）＋ STORAGE_PROTOCOL_SPECIFIC_DATA（AdditionalParameters）と互換
 #pragma pack(push, 4)
 struct NvmeSmartQuery {
-    DWORD PropertyId;      // 49 = StorageDeviceProtocolSpecificProperty
+    DWORD PropertyId;      // 49 = StorageAdapterProtocolSpecificProperty
     DWORD QueryType;       // 0  = PropertyStandardQuery
     DWORD ProtocolType;    // 3  = ProtocolTypeNvme
     DWORD DataType;        // 2  = NVMeDataTypeLogPage
@@ -67,8 +67,9 @@ static constexpr DWORD kProtoDescSize = 48;
 
 // ドライブレターから物理ドライブ番号を取得する
 //
-// 戻り値 -1 は「物理ディスク実体が存在しない」ことを意味し、Google ドライブ等
-// DRIVE_FIXED を名乗る仮想ファイルシステムの判別にも使う（enumerate_fixed_drives 参照）。
+// 戻り値 -1 は物理ドライブ番号を解決できなかったことを表す（ボリュームを開けない、IOCTL の失敗、
+// エクステントなし、エクステント長 0）。enumerate_fixed_drives はこれを、Google ドライブ等
+// DRIVE_FIXED を名乗る仮想ファイルシステムとみなして除外する。
 // 実機検証で判明した事実：Google ドライブの仮想ドライブは NumberOfDiskExtents こそ 1 を
 // 返すが、Extents[0].ExtentLength が 0（開始オフセットも 0）のダミー値であり、
 // 実パーティション（長さが実容量分ある）と明確に区別できる。DiskNumber だけでは
@@ -226,7 +227,7 @@ static void query_nvme_smart(int phys_drive, DiskMetrics& dm) {
     if (h == INVALID_HANDLE_VALUE) return;
 
     NvmeSmartQuery req{};
-    req.PropertyId  = 49;    // StorageDeviceProtocolSpecificProperty
+    req.PropertyId  = 49;    // StorageAdapterProtocolSpecificProperty
     req.QueryType   = 0;     // PropertyStandardQuery
     req.ProtocolType = 3;    // ProtocolTypeNvme
     req.DataType    = 2;     // NVMeDataTypeLogPage
@@ -250,7 +251,7 @@ static void query_nvme_smart(int phys_drive, DiskMetrics& dm) {
     std::memcpy(&written, log.data_units_written, sizeof(written));
 
     // コンポジット温度（Kelvin 16-bit LE → Celsius、poh に依存しない）
-    // NVMe 仕様上 kelvin==0 は温度センサー未実装を意味するため除外する
+    // 0 K は実際の温度としてあり得ないため、無効値として除外する
     uint16_t kelvin = static_cast<uint16_t>(log.temperature[0])
                     | (static_cast<uint16_t>(log.temperature[1]) << 8);
     if (kelvin > 0) {
