@@ -59,7 +59,7 @@ CPU figures are measured every 0.9 seconds from the increase in each process's u
 
 The display can be toggled with "トッププロセス表示" (Top Process Display) in the tray menu; collection itself stops while it is off. The setting is persisted in the registry so it survives restarts, and the default is on.
 
-The display is hidden while load is not concentrated on any particular process. Once shown, the display is retained until values fall below 80% of each threshold. (to prevent flicker near the boundary) Even after the display conditions are lost, the last shown process name and usage are frozen and displayed faintly for a set duration, preventing momentary spikes from being missed. (afterimage display; it is immediately replaced with live values once the display conditions hold again)
+The display is hidden while overall usage is low (below 50% by default) or while load is not concentrated on any particular process (by default, while the top process accounts for less than half of the overall usage). Once shown, the display is retained until values fall below 80% of each threshold. (to prevent flicker near the boundary) Even after the display conditions are lost, the last shown process name and usage are frozen and displayed faintly for a set duration, preventing momentary spikes from being missed. (afterimage display; it is immediately replaced with live values once the display conditions hold again)
 
 ### Claude Code Display
 
