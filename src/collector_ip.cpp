@@ -54,7 +54,8 @@ static std::string fetch_ip_body(const std::atomic<bool>& cancel) {
                 body.clear();
                 break;
             }
-            if (!WinHttpQueryDataAvailable(req, &size)) break;
+            // 途中までの本文は短い IP アドレスとして検証を通り得るため、失敗時は捨てる
+            if (!WinHttpQueryDataAvailable(req, &size)) { body.clear(); break; }
             if (size == 0) break;
             if (body.size() + size > MAX_RESP_BYTES) {
                 log_error("IP response too large");
@@ -63,7 +64,7 @@ static std::string fetch_ip_body(const std::atomic<bool>& cancel) {
             }
             std::string chunk(size, '\0');
             DWORD read = 0;
-            if (!WinHttpReadData(req, chunk.data(), size, &read)) break;
+            if (!WinHttpReadData(req, chunk.data(), size, &read)) { body.clear(); break; }
             body.append(chunk, 0, read);
         } while (size > 0);
     }
