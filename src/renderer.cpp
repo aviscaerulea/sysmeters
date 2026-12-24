@@ -144,7 +144,7 @@ bool Renderer::init(HWND hwnd, const AppConfig& cfg) {
     }
 
     // フォント作成（失敗時は false を返す）
-    // CPU/GPU 以外のセクションで使用（要求により 2 倍サイズ）
+    // 各セクションの見出しと通常テキスト用（要求により 2 倍サイズ）
     if (FAILED(dwrite_factory_->CreateTextFormat(L"Consolas", nullptr,
         DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
         22.f, L"ja-JP", &font_normal_))) return false;
@@ -165,7 +165,7 @@ bool Renderer::init(HWND hwnd, const AppConfig& cfg) {
     if (FAILED(dwrite_factory_->CreateTextFormat(L"Consolas", nullptr,
         DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
         40.f, L"ja-JP", &font_xlarge_))) return false;
-    // グラフ内のテキストを縦中央揃えにしてパーセンテージと温度のベースラインを揃える
+    // 使用率をグラフ内で縦中央揃えにする（温度は font_large_ の既定の上寄せで描く）
     font_xlarge_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 
     // 7d バーの警告解除までの残り時間表示用（プロポーショナルフォント）
@@ -355,14 +355,15 @@ void Renderer::draw_top_proc(const wchar_t* name, float pct, D2D1_RECT_F ol, con
                              font_tiny_, r, brush_text_);
 }
 
-// グラフ領域にグリッド線を描画する（10 秒間隔の縦線 5 本 + 25% 間隔の横線 3 本）
+// グラフ領域にグリッド線を描画する（横幅を 6 等分する縦線 5 本 + 25% 間隔の横線 3 本）
+// 縦線は約 10 サンプル間隔で、時間では CPU/GPU が約 9 秒、Disk/Net が約 10 秒に当たる
 void Renderer::draw_grid(D2D1_RECT_F rect) {
     float w = rect.right - rect.left;
     float h = rect.bottom - rect.top;
 
     set_brush_color(brush_fill_, 0x3A3A3A, 0.8f);
 
-    // 縦線（10 秒間隔）
+    // 縦線（横幅を 6 等分、約 10 サンプル間隔）
     for (int i = 1; i <= 5; ++i) {
         float x = rect.left + w * (i * 10.f / 60.f);
         render_target_->DrawLine(
@@ -564,7 +565,7 @@ float Renderer::draw_cpu(const CpuMetrics& m, const MemMetrics& mem, const AppCo
     draw_area_graph(mem.hard_fault_history, 1000.f, gr, COL_HARD_FAULT);
     draw_area_graph(m.total_history, 100.f, gr, cfg.col_graph_fill, false);
 
-    // パーセンテージ（左寄せ、95% 超で赤、font_xlarge_）
+    // パーセンテージ（左寄せ、閾値超過で赤、font_xlarge_）
     swprintf_s(buf, L"%4.1f%%", m.total_pct);
     uint32_t cpu_text_col = (m.total_pct > cfg.warn_cpu_pct) ? COL_WARN_RED : cfg.col_text;
     set_brush_color(brush_text_, cpu_text_col, 0.9f);
@@ -694,7 +695,7 @@ float Renderer::draw_gpu(const GpuMetrics& m, const AppConfig& cfg, float y) {
     D2D1_RECT_F gr = D2D1::RectF(x, y, x + ww, y + GRAPH_H_LG);
     draw_area_graph(m.usage_history, 100.f, gr, cfg.col_graph_fill);
 
-    // パーセンテージ（左寄せ、95% 超で赤、font_xlarge_）
+    // パーセンテージ（左寄せ、閾値超過で赤、font_xlarge_）
     swprintf_s(buf, L"%4.1f%%", m.usage_pct);
     uint32_t gpu_text_col = (m.usage_pct > cfg.warn_gpu_pct) ? COL_WARN_RED : cfg.col_text;
     set_brush_color(brush_text_, gpu_text_col, 0.9f);
@@ -953,8 +954,8 @@ float Renderer::draw_net(const NetMetrics& m, const AppConfig& cfg, float y) {
         else                swprintf_s(buf, len, L"%3.0f KB/s", kbps);
     };
 
-    // D / U を Network ラベルの右側に font_tiny_ で並べる（Disk セクションの "R %s W %s" と同じ並べ方）
-    // D と U の間は値の右パディング込みで 1 スペースのみ。スペースを増やすと UL 開始位置が右に寄りすぎる
+    // D / U を Network ラベルの右側に font_tiny_ で並べる（Disk セクションの R / W と同じく横に並べる）
+    // D の値と U の間は 1 スペースのみ。スペースを増やすと UL 開始位置が右に寄りすぎる
     wchar_t dlbuf[16], ulbuf[16], labelbuf[48];
     fmt_kbps(m.recv_kbps, dlbuf, 16);
     fmt_kbps(m.send_kbps, ulbuf, 16);
@@ -985,7 +986,8 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     float x  = PAD;
     float ww = static_cast<float>(cfg.win_width) - PAD * 2;
 
-    // ヘッダ行：「Claude」は font_normal_（RAM と同サイズ）、残りは font_small_（Disk I/O と同サイズ）
+    // ヘッダ行：「Claude」は font_normal_（RAM と同サイズ）、プラン名・Err/Logout・超過料金は font_small_、
+    // 取得時刻と Sessions は font_tiny_
     static constexpr float CLAUDE_LBL_W = 90.f;  // "Claude" の描画幅
     set_brush_color(brush_text_, cfg.col_text);
     D2D1_RECT_F hlr = D2D1::RectF(x, y, x + CLAUDE_LBL_W, y + LINE_H);
@@ -1048,7 +1050,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     y += LINE_H - 3.f;
 
     // 5h / 7d バー：ラベル+パーセンテージ（左）、バー（中）、リセット時刻（右）の同一行レイアウト
-    // テキストは Disk I/O と同じ font_small_（18pt）
+    // ラベル、パーセンテージ、リセット時刻は font_small_（18pt）
     static constexpr float LBL_W   = 72.f;   // "5h 100%" が収まる幅（font_small_）
     static constexpr float RESET_W = 138.f;  // リセット時刻テキスト幅（"12/31 月 23:59" が収まる幅）
     // 均等消費ペースは metrics.hpp の claude_expected_pct（警告音判定と共用）で都度算出する
@@ -1228,7 +1230,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
         // 未取得時はグレーのプレースホルダ "--:--" を表示する
         static constexpr float TIME_W = 54.f;  // "HH:MM" 描画幅
         static constexpr float DAY_W  = 22.f;  // 曜日文字（全角 1 文字）描画幅
-        static constexpr float DAY_GAP = 4.f;  // 曜日前後ギャップ（通常スペースの 70%）
+        static constexpr float DAY_GAP = 4.f;  // 曜日前後ギャップ
         // 右寄せ + 段落中央揃えの短縮形（この行内テキスト共通の整列）
         auto draw_right = [&](const wchar_t* text, const D2D1_RECT_F& r) {
             draw_text_aligned(text, font_small_, r, brush_text_,
@@ -1286,7 +1288,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
                               DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
         // 5h と 7d の行送りは SECTION_H のみ。視覚的な隙間を詰めるため GAP を含めない。
-        // セクション末尾のギャップは draw_bar 呼び出し後に 1 度だけ加算する。
+        // セクション末尾のギャップは section_h_claude() に含まれる。
         y += SECTION_H;
     };
 
