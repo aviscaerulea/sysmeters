@@ -102,6 +102,7 @@ tasks:
 
   test:
     desc: ユニットテストをビルド・実行
+    deps: [gen-hashes]
     cmds:
       - mkdir -p out
       - cmd: pwsh.exe -NoProfile -File build-tests.ps1
