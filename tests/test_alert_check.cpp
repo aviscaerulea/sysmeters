@@ -149,7 +149,7 @@ TEST_CASE("AlertManager::check: リセット通過後の 5h/7d 使用率 100% �
     CHECK((r & bit(AlertManager::CLAUDE_SUB_7D))  == 0);
 }
 
-TEST_CASE("AlertManager::check: リセット通過で発火状態を解除し新ウィンドウで再発火する") {
+TEST_CASE("AlertManager::check: リセット通過後に新ウィンドウの値が届くと発火状態を解除し再発火する") {
     AlertManager mgr;
     AppConfig cfg;          // warn_claude_5h_pct = 20（既定）
     AllMetrics m;
