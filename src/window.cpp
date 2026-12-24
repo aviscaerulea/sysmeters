@@ -313,6 +313,21 @@ int AppWindow::client_width() const {
     return static_cast<int>(std::ceil(cfg_->win_width * renderer_->scale()));
 }
 
+// 矩形と交わる全モニタのうち、作業領域の高さの最大値を求める（交わるモニタがなければ 0）
+static int max_work_height(const RECT& area) {
+    int max_h = 0;
+    EnumDisplayMonitors(nullptr, &area, [](HMONITOR hmon, HDC, LPRECT, LPARAM param) -> BOOL {
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(hmon, &mi)) {
+            int& highest = *reinterpret_cast<int*>(param);
+            highest = max(highest, static_cast<int>(mi.rcWork.bottom - mi.rcWork.top));
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&max_h));
+    return max_h;
+}
+
 // 指定の client 領域高さでウィンドウをリサイズする
 //
 // target_client_h は物理 px。（renderer 側で scale 適用済み）
@@ -331,25 +346,33 @@ void AppWindow::apply_window_height(int target_client_h) {
     RECT rc;
     GetWindowRect(hwnd_, &rc);
 
-    // ウィンドウが属するモニタの作業領域を取得してクランプ（マルチモニタ対応）。
-    // モニタは現在の実サイズでなく、クランプ前の要求サイズで選ぶ。実サイズで選ぶと、高さの違うモニタを
-    // 上下にまたぐ位置でクランプの結果が次の選択を変え、周期ごとに高さが往復する
-    const RECT want = {rc.left, rc.top, rc.left + (adj.right - adj.left), rc.top + full_h};
-    MONITORINFO mi{};
-    mi.cbSize = sizeof(mi);
-    HMONITOR hmon = MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST);
-    if (GetMonitorInfoW(hmon, &mi)) {
-        int max_h = mi.rcWork.bottom - mi.rcWork.top;
-        if (full_h > max_h) full_h = max_h;
+    // ウィンドウが載るモニタの作業領域でクランプする（マルチモニタ対応）。
+    // 高さの違うモニタを上下にまたぐときは、低い方に合わせると載っている高いモニタに余地があるのに
+    // 下端が欠けるため、高い方に合わせる。
+    // モニタは現在の実サイズでなく、クランプ前の要求サイズで選ぶ。実サイズで選ぶと、クランプの結果が
+    // 次の選択を変え、周期ごとに高さが往復する。
+    // 横は中心線だけで見る。全幅で見ると、隣の高いモニタへ端が数 px かかっただけで上限が変わる
+    const int  full_w = adj.right - adj.left;
+    const int  center_x = rc.left + full_w / 2;
+    const RECT center_line = {center_x, rc.top, center_x + 1, rc.top + full_h};
+    int max_h = max_work_height(center_line);
+    if (max_h == 0) {
+        // 中心線がどのモニタにも載らないとき（画面の左右の端へ半分以上はみ出した位置など）
+        const RECT want = {rc.left, rc.top, rc.left + full_w, rc.top + full_h};
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST), &mi))
+            max_h = mi.rcWork.bottom - mi.rcWork.top;
     }
+    if (max_h > 0 && full_h > max_h) full_h = max_h;
 
     // コンパクト切替では高さが MIN_CLIENT_H クランプで一致し得るため、幅の差分も見る
-    if ((rc.bottom - rc.top) != full_h || (rc.right - rc.left) != (adj.right - adj.left)) {
+    if ((rc.bottom - rc.top) != full_h || (rc.right - rc.left) != full_w) {
         // 描画ターゲットのリサイズは SetWindowPos が同期送出する WM_SIZE ハンドラに任せる。
         // ここで明示 resize すると、モニタ作業領域クランプで実クライアント高が要求値
         // （client_h）より縮んだとき、WM_SIZE の正しいサイズをクランプ前の値で上書きして
         // 実クライアントとずれ、下端が切れる
-        SetWindowPos(hwnd_, nullptr, 0, 0, adj.right - adj.left, full_h,
+        SetWindowPos(hwnd_, nullptr, 0, 0, full_w, full_h,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 }
