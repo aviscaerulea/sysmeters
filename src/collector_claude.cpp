@@ -848,18 +848,19 @@ void ClaudeCollector::do_fetch() {
 
     // 世代不一致（自スレッドは watchdog で既に捨てられている）なら pending_ / 通知 / fetching_ を
     // 触らずに終了する。新世代のスレッドがすでに動いているため、pending_ を古い値で汚す・
-    // fetching_ を誤って false にして watchdog を無効化するのを防ぐ
-    if (my_gen != fetch_gen_.load()) return;
-
+    // fetching_ を誤って false にして watchdog を無効化するのを防ぐ。
+    // 確認から fetching_ の復帰までを 1 つのロックで囲むのは、途中で update() に世代を
+    // 進められると確認の意味がなくなるため（update() 側も同じロックの中で世代を進める）
     {
         std::lock_guard<std::mutex> lock(result_mutex_);
+        if (my_gen != fetch_gen_.load()) return;
         // Account API 取得の間に poll_statusline が取り込んだ連携値を、書き戻しで消さないよう重ね直す
         overlay_push(result);
         pending_ = result;
+        // wParam にアカウント識別子を載せる（0=Main, 1=Sub）。受信側は wParam で apply_result の振り分けを行う
+        if (HWND wnd = notify_wnd_.load()) PostMessage(wnd, WM_CLAUDE_DONE, static_cast<WPARAM>(account_index_), 0);
+        fetching_.store(false);
     }
-    // wParam にアカウント識別子を載せる（0=Main, 1=Sub）。受信側は wParam で apply_result の振り分けを行う
-    if (HWND wnd = notify_wnd_.load()) PostMessage(wnd, WM_CLAUDE_DONE, static_cast<WPARAM>(account_index_), 0);
-    fetching_.store(false);
 }
 
 DWORD WINAPI ClaudeCollector::fetch_thread(LPVOID param) {
@@ -1290,8 +1291,12 @@ void ClaudeCollector::update(ClaudeMetrics& out) {
                 abandoned_threads_.push_back(fetch_thread_);
                 fetch_thread_ = nullptr;
             }
-            fetch_gen_.fetch_add(1);  // 旧スレッドを非現世代に格下げ
-            fetching_.store(false);
+            {
+                // 旧スレッドの「世代確認から fetching_ の復帰まで」に割り込まないよう同じロックを取る
+                std::lock_guard<std::mutex> lock(result_mutex_);
+                fetch_gen_.fetch_add(1);  // 旧スレッドを非現世代に格下げ
+                fetching_.store(false);
+            }
             // 停滞中に書かれた可能性のあるネガティブキャッシュを次回強制無視し、即再取得させる
             first_fetch_.store(true);
         }
