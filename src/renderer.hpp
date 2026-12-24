@@ -75,7 +75,7 @@ public:
     // window 側から呼ぶ。（データ由来の消失は topproc_display が残像として扱う）
     void reset_topproc() { topproc_cpu_ = {}; topproc_gpu_ = {}; }
 
-    // ウィンドウ全体の高さ（コンテンツに合わせて計算する。scale 適用後の物理 px）
+    // クライアント領域の高さ（コンテンツに合わせて計算する。scale 適用後の物理 px）
     int preferred_height() const { return preferred_h_; }
 
 private:
@@ -144,8 +144,8 @@ private:
     // 温度色（3段階）を返す
     static uint32_t temp_color(float celsius, float caution, float critical);
 
-    // セクション名 + モデル名の 2 段ラベル描画
-    // ww はレイアウト幅。model_name が空のときはモデル名行を省略する
+    // セクション名とモデル名を 1 行に横並びで描画する
+    // ww はレイアウト幅。model_name が空のときはモデル名を省略する
     void draw_section_label_with_model(float x, float y, float ww,
         const wchar_t* prefix, const char* model_name, const AppConfig& cfg);
 
@@ -158,8 +158,8 @@ private:
                        float alpha);
 
     // トッププロセスの表示判定と残像（linger）管理（CPU/GPU 共通）
-    // 表示条件を満たす間は実測値を out_* へ返して凍結値を更新し、残像を解除する。
-    // 条件を失ったら喪失時刻を記録し、linger_sec 秒以内は凍結値を out_* へ返す。
+    // 表示条件を満たす間は実測値を out_* へ返して凍結値と最終表示時刻を更新し、残像を解除する。
+    // 条件を失った後も、最後に表示条件を満たした時刻から linger_sec 秒以内は凍結値を out_* へ返す。
     // （residual = true。呼び出し側は薄い alpha で描画する）表示実績が無いまま・
     // linger_sec = 0・残像期限切れでは false を返し、凍結値を消去する。
     // 戻り値は描画の要否
