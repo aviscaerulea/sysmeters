@@ -753,10 +753,11 @@ void ClaudeCollector::do_fetch() {
     // 重複は claim_nudge が抑止する。401 認証切れ由来の ERR では claude.exe 起動がトークンを更新し
     // ERR 自体を治癒する副次効果もある。監視対象が未観測（-1）の間は根拠が無いため発火しない。
     // nudge 状態に触れるのは、排他を取れた自世代のスレッドだけとする。取れなければこの回の判定を
-    // 飛ばす（理由は先頭の reap_nudge と同じ）
+    // 飛ばす（理由は先頭の reap_nudge と同じ）。
+    // 終了要求が出ていれば判定しない。終了処理中に claude.exe を起動せず、発火の権利も次回の起動に残す
     {
         std::unique_lock<std::mutex> lock(nudge_mutex_, std::try_to_lock);
-        if (lock.owns_lock() && my_gen == fetch_gen_.load()) {
+        if (!shutdown_.load() && lock.owns_lock() && my_gen == fetch_gen_.load()) {
             time_t now = static_cast<time_t>(now_ts());
             time_t rts = result.five_h_resets_ts;   // -1 = アクティブウィンドウ無し（API null 応答）
             if (rts > now) {
