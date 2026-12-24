@@ -311,6 +311,40 @@ TEST_CASE("AlertManager::check: Claude Sub 無効時はサブ系項目を発火�
     CHECK((r & bit(AlertManager::CLAUDE_SUB_OVER)) == 0);
 }
 
+TEST_CASE("AlertManager::check: 起動時に復元した前回値では Claude 系項目を発火しない") {
+    AlertManager mgr;
+    AppConfig cfg;
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    for (ClaudeMetrics* c : {&m.claude_main, &m.claude_sub}) {
+        c->account_enabled    = true;
+        c->avail              = true;
+        c->five_h_restored = c->seven_d_restored = c->extras_restored = true;
+        c->five_h_pct         = 100.f;
+        c->five_h_resets_ts   = time(nullptr) + 3600;
+        c->seven_d_pct        = 100.f;
+        c->seven_d_resets_ts  = time(nullptr) + 24 * 3600;
+        c->seven_d_scoped_pct = 100.f;
+        c->extra_enabled      = true;
+        c->extra_used_dollars = 1.f;
+    }
+    const uint32_t claude_mask =
+        bit(AlertManager::CLAUDE_MAIN_5H) | bit(AlertManager::CLAUDE_MAIN_7D) |
+        bit(AlertManager::CLAUDE_MAIN_OVER) | bit(AlertManager::CLAUDE_MAIN_SCOPED) |
+        bit(AlertManager::CLAUDE_SUB_5H) | bit(AlertManager::CLAUDE_SUB_7D) |
+        bit(AlertManager::CLAUDE_SUB_OVER) | bit(AlertManager::CLAUDE_SUB_SCOPED);
+    CHECK((mgr.check(m, cfg, true) & claude_mask) == 0);
+
+    // statusline 連携で 5h だけが届いたときは、残りの前回値を判定しない
+    m.claude_main.five_h_restored = m.claude_sub.five_h_restored = false;
+    CHECK((mgr.check(m, cfg, true) & claude_mask) ==
+          (bit(AlertManager::CLAUDE_MAIN_5H) | bit(AlertManager::CLAUDE_SUB_5H)));
+
+    for (ClaudeMetrics* c : {&m.claude_main, &m.claude_sub}) c->seven_d_restored = c->extras_restored = false;
+    CHECK((mgr.check(m, cfg, true) & claude_mask) ==
+          (claude_mask & ~(bit(AlertManager::CLAUDE_MAIN_5H) | bit(AlertManager::CLAUDE_SUB_5H))));
+}
+
 TEST_CASE("AlertManager::check: mute=true でも内部の発火状態は更新される") {
     // mute は音の再生だけを抑制し、戻り値のビットマスクとヒステリシス遷移は通常どおり進む。
     AlertManager mgr;

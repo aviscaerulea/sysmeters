@@ -509,28 +509,32 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
 
     // Claude Main：閾値は両アカウント共通（cfg.warn_claude_*）
     if (m.claude_main.account_enabled && m.claude_main.avail) {
-        check_claude_window(CLAUDE_MAIN_5H, m.claude_main.five_h_pct, m.claude_main.five_h_resets_ts,
-                            CLAUDE_WIN_5H_SECS, cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
-        check_claude_window(CLAUDE_MAIN_7D, m.claude_main.seven_d_pct, m.claude_main.seven_d_resets_ts,
-                            CLAUDE_WIN_7D_SECS, cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
+        if (!m.claude_main.five_h_restored)
+            check_claude_window(CLAUDE_MAIN_5H, m.claude_main.five_h_pct, m.claude_main.five_h_resets_ts,
+                                CLAUDE_WIN_5H_SECS, cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
+        if (!m.claude_main.seven_d_restored)
+            check_claude_window(CLAUDE_MAIN_7D, m.claude_main.seven_d_pct, m.claude_main.seven_d_resets_ts,
+                                CLAUDE_WIN_7D_SECS, cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
         // extra_enabled が無効になっても fired_[CLAUDE_MAIN_OVER] は保持される（check_once はリセットなし）
-        if (m.claude_main.extra_enabled)
+        if (m.claude_main.extra_enabled && !m.claude_main.extras_restored)
             check_once(CLAUDE_MAIN_OVER, m.claude_main.extra_used_dollars, cfg.warn_claude_over);
         // 上位モデル（Fable 等）専用 7d 枠の 100% 到達警告
         // 閾値は固定 100%（使い切り警告のため設定不要）。100% 未満へ戻ったらリセット
-        if (m.claude_main.seven_d_scoped_pct >= 0.f)
+        if (m.claude_main.seven_d_scoped_pct >= 0.f && !m.claude_main.extras_restored)
             check_item(CLAUDE_MAIN_SCOPED, m.claude_main.seven_d_scoped_pct, 100.f, 100.f);
     }
     // Claude Sub：account_enabled で TOML サブ機能 ON 時のみ判定
     if (m.claude_sub.account_enabled && m.claude_sub.avail) {
-        check_claude_window(CLAUDE_SUB_5H, m.claude_sub.five_h_pct, m.claude_sub.five_h_resets_ts,
-                            CLAUDE_WIN_5H_SECS, cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
-        check_claude_window(CLAUDE_SUB_7D, m.claude_sub.seven_d_pct, m.claude_sub.seven_d_resets_ts,
-                            CLAUDE_WIN_7D_SECS, cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
-        if (m.claude_sub.extra_enabled)
+        if (!m.claude_sub.five_h_restored)
+            check_claude_window(CLAUDE_SUB_5H, m.claude_sub.five_h_pct, m.claude_sub.five_h_resets_ts,
+                                CLAUDE_WIN_5H_SECS, cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
+        if (!m.claude_sub.seven_d_restored)
+            check_claude_window(CLAUDE_SUB_7D, m.claude_sub.seven_d_pct, m.claude_sub.seven_d_resets_ts,
+                                CLAUDE_WIN_7D_SECS, cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
+        if (m.claude_sub.extra_enabled && !m.claude_sub.extras_restored)
             check_once(CLAUDE_SUB_OVER, m.claude_sub.extra_used_dollars, cfg.warn_claude_over);
         // 上位モデル専用 7d 枠の 100% 到達警告（Main と同一条件）
-        if (m.claude_sub.seven_d_scoped_pct >= 0.f)
+        if (m.claude_sub.seven_d_scoped_pct >= 0.f && !m.claude_sub.extras_restored)
             check_item(CLAUDE_SUB_SCOPED, m.claude_sub.seven_d_scoped_pct, 100.f, 100.f);
     }
 

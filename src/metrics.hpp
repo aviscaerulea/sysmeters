@@ -162,6 +162,12 @@ struct ClaudeMetrics {
     // 未取得の側を 0% の実値として扱ってしまうため分ける
     bool  five_h_avail  = false;
     bool  seven_d_avail = false;
+    // 起動時に復元した前回値のままか。前回値は表示だけに使い、立っている間は使用率履歴への追加、警告、
+    // 5h リセット通知の対象にしない。Usage API の取得に成功するとすべて下り、statusline 連携値の反映では
+    // そのウィンドウの分だけが下りる。連携値は片方だけ届くことがあり、超過額と上位モデル専用枠は含まないため分ける
+    bool  five_h_restored  = false;
+    bool  seven_d_restored = false;
+    bool  extras_restored  = false;   // 超過額と上位モデル専用枠
     bool  fetch_error   = false;      // Usage API 取得失敗フラグ（Err 表示用）
     // OAuth トークン未取得フラグ（credentials.json 不在・パース失敗・accessToken 空）。
     // ログアウト状態を示し、立っている間は fetch_error に依らず Logout を表示する

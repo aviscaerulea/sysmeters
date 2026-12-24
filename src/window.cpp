@@ -229,6 +229,9 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
         metrics_->claude_main.session_count = sc.main_count;
         metrics_->claude_sub.session_count  = sc.sub_count;
     }
+    // 取得の完了を待つ間も表示できるよう、init() が復元した前回値を先に反映する
+    on_claude_done(0);
+    on_claude_done(1);
     col_claude_main_->update(metrics_->claude_main);
     if (col_claude_sub_) col_claude_sub_->update(metrics_->claude_sub);
     col_ip_->update();
@@ -801,6 +804,7 @@ bool AppWindow::is_fullscreen_app_running() {
 // 周期判定の前に旧リセット時刻が消え、通知を取りこぼすためだ。
 // これを reset_notify_min_pct と比較し、以下なら通知しない。
 // Usage API 取得失敗（Err）中も前回値が残るため時計比較だけで判定できる。
+// ただし起動時に復元した前回値のままの間は、値が古く直前の使用率とみなせないため対象にしない。
 // 判定済みの値と RESET_NOTIFY_SAME_TS_TOLERANCE_SEC 以内の差のリセット時刻は同一とみなし、
 // 通知の有無に関わらず 1 回だけ判定する（claude_reset_notified_ts_）。
 // 通過から RESET_NOTIFY_FRESH_SEC を超えたリセットは通知しない（起動直後にキャッシュから
@@ -816,7 +820,7 @@ void AppWindow::check_claude_reset_notify() {
     const time_t now = time(nullptr);
     for (int i = 0; i < 2; ++i) {
         const ClaudeMetrics& m = *accts[i];
-        if (!m.account_enabled || !m.avail || m.five_h_resets_ts <= 0) continue;
+        if (!m.account_enabled || !m.avail || m.five_h_restored || m.five_h_resets_ts <= 0) continue;
         if (m.five_h_resets_ts > now) continue;
         const time_t notified_diff = m.five_h_resets_ts - claude_reset_notified_ts_[i];
         if (claude_reset_notified_ts_[i] > 0 &&

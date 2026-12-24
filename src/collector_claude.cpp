@@ -725,6 +725,9 @@ void ClaudeCollector::do_fetch() {
 
     apply_usage_json(usage_j, result);
     result.fetch_error = (usage_j == nullptr);
+    // 取得に失敗した間は下ろさない。下ろすと、古い前回値を現在の値として履歴と警告に使ってしまう
+    if (usage_j != nullptr)
+        result.five_h_restored = result.seven_d_restored = result.extras_restored = false;
     // キャッシュヒットした古い API 値で、より新しい statusline 連携値を巻き戻さないよう重ね直す。
     // 後続の nudge 判定も新しい方の 5h resets_ts を見る
     {
@@ -949,6 +952,7 @@ bool ClaudeCollector::overlay_push(ClaudeMetrics& m) const {
         format_reset_ts(push_.five_h.resets_ts, false, m.five_h_reset, _countof(m.five_h_reset));
         applied_ts = max(applied_ts, push_.five_h.ts);
         m.five_h_avail     = true;
+        m.five_h_restored  = false;
     }
     if (use_seven) {
         m.seven_d_pct       = push_.seven_d.pct;
@@ -956,6 +960,7 @@ bool ClaudeCollector::overlay_push(ClaudeMetrics& m) const {
         format_reset_ts(push_.seven_d.resets_ts, true, m.seven_d_reset, _countof(m.seven_d_reset));
         applied_ts = max(applied_ts, push_.seven_d.ts);
         m.seven_d_avail     = true;
+        m.seven_d_restored  = false;
     }
     m.usage_ts = applied_ts;
     format_fetched_at(static_cast<time_t>(m.usage_ts), m.fetched_at);
@@ -1019,8 +1024,9 @@ void ClaudeCollector::init(HWND notify_wnd, int account_index,
         cache_push_path_  = statusline_push_path(cache_dir, cache_suffix);
     }
 
-    // API 取得完了までの空白を埋めるため、TTL 無視で前回キャッシュを暫定値として読み込む
+    // API 取得完了までの空白を埋めるため、TTL 無視で前回キャッシュを表示専用の暫定値として読み込む
     ClaudeMetrics result;
+    result.five_h_restored = result.seven_d_restored = result.extras_restored = true;
     apply_usage_json(read_cache_raw(cache_usage_path_), result);
     apply_plan_json (read_cache_raw(cache_plan_path_),  result);
 
@@ -1364,6 +1370,7 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
 
     // 5h/7d 履歴に現在値を追加し、保持期間外を破棄する
     // データ未取得のウィンドウは履歴の信頼性が無いため push しない（5h と 7d で別々に判定する）。
+    // 起動時に復元した前回値も、現在時刻のサンプルとして残すと直近の増加分を誤るため push しない。
     // 保持期間は (delta_window + 1) × 60 秒（N 分前のサンプル参照に必要な分 + バッファ 1 分）。
     // 7d ウィンドウのリセットで履歴はクリアしない。旧ウィンドウの高 pct サンプルが残っても、
     // 描画側の「増加分のみ描画」条件が影響を打ち消す。
@@ -1385,8 +1392,10 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
             std::erase_if(hist, [cutoff](const ClaudeHistorySample& s) { return s.ts < cutoff; });
             return true;
         };
-        bool pushed5 = out.five_h_avail  && push_and_trim(out.five_h_history,  out.five_h_pct,  delta_window_min);
-        bool pushed7 = out.seven_d_avail && push_and_trim(out.seven_d_history, out.seven_d_pct, delta_window_7d_min);
+        bool pushed5 = out.five_h_avail  && !out.five_h_restored
+                    && push_and_trim(out.five_h_history,  out.five_h_pct,  delta_window_min);
+        bool pushed7 = out.seven_d_avail && !out.seven_d_restored
+                    && push_and_trim(out.seven_d_history, out.seven_d_pct, delta_window_7d_min);
         // 7d の保持時間は (delta_window_7d_min + 1) 分、サンプル間隔の下限は 30 秒なので、
         // デフォルト（720 分）で約 12h・約 1,500 サンプル・百 KB 未満、設定上限（2880 分）でも
         // 約 5,800 サンプル・百 KB 強に収まる。push のたびに書いても実害がない
