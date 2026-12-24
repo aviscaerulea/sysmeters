@@ -7,6 +7,7 @@
 !/LICENSE
 !/README.md
 !/README.en.md
+!/spec.md
 !/Taskfile.yml
 !/build.ps1
 !/build-tests.ps1
