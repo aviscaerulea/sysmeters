@@ -6,7 +6,7 @@
 class MemCollector {
 public:
     // PDH カウンタを初期化する。
-    // WSL2 未起動の環境ではカウンタ取得を省略して初期化する。
+    // WSL2 未起動の環境でも初期化は成功し、update() の wsl_gb は 0 になる。
     void init();
 
     // 物理メモリ使用量を更新する（起動時の初回取得と、TIMER_SLOW から 2.0 秒ごとに呼び出す）

@@ -37,7 +37,7 @@ void MemCollector::init() {
             if (PdhAddEnglishCounterW(p->query, path, 0, &p->counters[p->vmmem_count]) == ERROR_SUCCESS)
                 ++p->vmmem_count;
         }
-        // WSL 非使用環境ではカウンタ登録ゼロになる。その場合はクエリを閉じて nullptr に戻す
+        // カウンタを 1 つも登録できなかった場合はクエリを閉じて nullptr に戻す
         if (p->vmmem_count == 0) {
             PdhCloseQuery(p->query);
             p->query = nullptr;
