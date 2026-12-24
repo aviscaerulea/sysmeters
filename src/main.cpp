@@ -93,6 +93,8 @@ int main() {
     // 待ちが直列化するため 2 本分を見込む）各コレクタの停止タイムアウトを変更した際は
     // ここも見直すこと
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"sysmeters-mutex");
+    // 作成に失敗したら排他できないため起動しない（例：昇格した既存インスタンスへのアクセス拒否）
+    if (!mutex) return 0;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND prev = FindWindowW(L"SystemMetersWnd", nullptr);
         if (prev) PostMessage(prev, WM_CLOSE, 0, 0);
