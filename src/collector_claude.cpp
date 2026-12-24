@@ -88,7 +88,9 @@ static json read_cache(const fs::path& path, double ttl) {
         auto j = json::parse(ifs);
         double ts = j.value("_ts", 0.0);
         double effective_ttl = j.contains("error") ? NEGATIVE_TTL : ttl;
-        if (now_ts() - ts < effective_ttl) return j;
+        // 経過が負なのは時計の巻き戻りで、いつまで有効か判断できないため期限切れとして扱う
+        const double age = now_ts() - ts;
+        if (age >= 0.0 && age < effective_ttl) return j;
     }
     catch (...) {}
     return nullptr;
