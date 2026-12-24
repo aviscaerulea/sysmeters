@@ -96,7 +96,11 @@ static std::string github_get() {
                     body.clear();
                     break;
                 }
-                if (!WinHttpQueryDataAvailable(req, &size)) break;
+                if (!WinHttpQueryDataAvailable(req, &size)) {
+                    log_error("update check: response read failed");
+                    body.clear();
+                    break;
+                }
                 if (size == 0) break;
                 if (body.size() + size > MAX_RESP_BYTES) {
                     log_error("update check: response too large");
@@ -105,7 +109,11 @@ static std::string github_get() {
                 }
                 std::string chunk(size, '\0');
                 DWORD read = 0;
-                if (!WinHttpReadData(req, chunk.data(), size, &read)) break;
+                if (!WinHttpReadData(req, chunk.data(), size, &read)) {
+                    log_error("update check: response read failed");
+                    body.clear();
+                    break;
+                }
                 body.append(chunk, 0, read);
             } while (size > 0);
         }
