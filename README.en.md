@@ -120,7 +120,7 @@ The launch command is shared between both accounts. When run for the sub account
 
 A feature that notifies you, per account, the moment the 5h window reset time passes. Toggle it on/off from "5h リセット通知" (5h Reset Notification) in the tray menu (default is on). When on, it shows a Toast and plays a dedicated notification sound, `agent_reset.wav` (separate from the alert sound), at the same time, with the Toast's default Windows notification sound muted.
 
-Resets where the 5h usage just before the reset is at or below `reset_notify_min_pct` (default 1%) are not notified, since the window was not used. Resets that passed while sysmeters was stopped are not notified at startup either. Fullscreen suppression applies under the same conditions as warnings.
+Resets where the 5h usage just before the reset is at or below `reset_notify_min_pct` (default 1%) are not notified, since the window was not used. Resets that passed while sysmeters was stopped are not notified at startup either, once more than 120 seconds have elapsed since the reset. Fullscreen suppression applies under the same conditions as warnings.
 
 ### Warning Colors
 
