@@ -65,7 +65,7 @@ The display is hidden while load is not concentrated on any particular process. 
 
 Displays 5h / 7d rate limit usage (horizontal bars), reset times, and session counts. Main and sub accounts can be displayed simultaneously, stacked vertically.
 
-- The green vertical line on the horizontal bar is the even-pace marker (the ideal consumption position if usage were spread evenly over the time remaining until reset)
+- The green vertical line on the horizontal bar is the even-pace marker (the ideal position at the current time if usage were spread evenly over the entire 5h / 7d window)
 - To the right of the 5h bar (aligned with the month digits of the 7d reset timestamp) is the number of 5h turns remaining before the 7d reset, including the turn in progress
 - The 5h / 7d bars overlay the usage increase over the last N minutes in a darker shade (the same color as the RAM WSL overlay) to visualize the consumption pace
 - Directly below the 7d bar, a gray mini bar shows consumption of the dedicated 7d quota for higher-tier models such as Fable (only for accounts whose Usage API returns a dedicated quota)
@@ -79,7 +79,7 @@ Displays 5h / 7d rate limit usage (horizontal bars), reset times, and session co
 
 ### Claude Code statusline Integration
 
-Passing the Claude Code statusline input as-is to `sysmeters --statusline` reflects changes in 5h / 7d usage and reset times instantly on every response (only values newer than the periodic Usage API fetch are adopted). The dedicated quota for higher-tier models, extra usage charges, and the plan name are not included in the statusline input, so they are still fetched from the Usage API.
+Passing the Claude Code statusline input as-is to `sysmeters --statusline` reflects changes in 5h / 7d usage and reset times instantly on every response (only values newer than the periodic Usage API fetch are adopted). The dedicated quota for higher-tier models, extra usage charges, and the plan name are not included in the statusline input, so the quota and extra usage charges are still fetched from the Usage API, and the plan name from the Account API.
 
 If you do not use a statusline, specify the following in Claude Code's `settings.json` (the statusline itself will be empty).
 
@@ -128,7 +128,7 @@ When a metric exceeds the threshold in the configuration file, the corresponding
 
 ### Alert Sound
 
-When any monitored item exceeds its threshold, `alert.wav` is played. A hysteresis mechanism prevents the same item from sounding again until it falls below the reset threshold. Alert sounds for CPU, GPU, RAM, and VRAM are judged on an average of the most recent samples to prevent false alarms from momentary spikes.
+When any monitored item exceeds its threshold, `alert.wav` is played. The Proc / Thread / Handle thresholds are the exception: they only turn the text red and raise neither an alert sound nor a Toast notification. A hysteresis mechanism prevents the same item from sounding again until it falls below the reset threshold. Alert sounds for CPU, GPU, RAM, and VRAM are judged on an average of the most recent samples to prevent false alarms from momentary spikes.
 
 - To address the problem of the beginning being cut off when BLE headphones enter power saving mode, a 19kHz inaudible tone is inserted before and after playback
 - Playback uses WASAPI shared mode, so it coexists with audio from other applications
@@ -142,7 +142,7 @@ While a fullscreen application (games, presentations, etc.) is running, Toast no
 - Warnings you want through during suppression can be excepted per item (CPU usage / CPU temperature / GPU usage / GPU temperature / disk temperature) via "常に警告通知を有効にする" (Always enable warning notifications)
 - Items whose exception is turned on raise both Toast and alert sound even while suppressed (the three temperature items are on by default)
 - While suppression is in effect, the window title reads `sysmeters (fullscreen:silent)`
-- Toast notifications themselves can also be toggled from the tray menu (the setting is persisted in the registry)
+- The threshold-alert Toast can also be toggled from the tray menu (the setting is persisted in the registry)
 
 ### Claude Code Warning Conditions
 
@@ -236,7 +236,7 @@ config_dir = "C:\\Users\\xxx\\.claude-sub"
 
 ## Limitations
 
-- GPU and VRAM monitoring supports NVIDIA GPUs (NVML) only, and the corresponding sections are not displayed in environments without NVML
+- GPU and VRAM monitoring supports NVIDIA GPUs (NVML) only, and the corresponding sections show `N/A` in environments without NVML
 - Displaying CPU temperature requires the PawnIO driver; no temperature is shown until it is installed
 - Disk I/O display covers up to 8 fixed drives
 - Disk temperature and write volume are read from NVMe SSDs only, and are not displayed for other disks
