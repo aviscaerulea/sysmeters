@@ -183,6 +183,9 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
 
     // Explorer 再起動によるタスクバー再生成通知を登録
     WM_TASKBAR_CREATED_ = RegisterWindowMessageW(L"TaskbarCreated");
+    // 管理者権限で起動すると、通常権限の Explorer が送るこの通知を OS（UIPI）が遮断するため許可する
+    if (WM_TASKBAR_CREATED_)
+        ChangeWindowMessageFilterEx(hwnd_, WM_TASKBAR_CREATED_, MSGFLT_ALLOW, nullptr);
 
     // タスクトレイアイコン追加
     add_tray_icon();
