@@ -115,6 +115,9 @@ bool GpuCollector::init() {
 // usage_pct と usage_history を同一サンプルで更新し、描画時の乖離を防ぐ。
 // TDR によるドライバリセット後は needs_reinit_ フラグを見て再初期化を試みる。
 void GpuCollector::update_gpu(GpuMetrics& gpu) {
+    // 途中で終わるどの経路でも前回の温度を有効なまま残さないよう、先に取得不可へ落とす
+    gpu.temp_avail = false;
+
     // TDR 後の再初期化
     // init() 失敗時も needs_reinit_ は保持され、次タイマーで再試行を継続する。
     // アクセス違反経路では捕捉時に nvml_initialized を落としており、shutdown() 内の
