@@ -12,11 +12,16 @@ static CRITICAL_SECTION g_cs;
 static HANDLE           g_file         = INVALID_HANDLE_VALUE;
 static int              g_current_date = -1;                   // 日付跨ぎ検出用 YYYYMMDD 複合値（-1 = 未初期化）
 static wchar_t          g_log_dir[MAX_PATH] = {};              // ログ出力先（ワイド文字）
+static ULONGLONG        g_next_open_tick = 0;                  // この時刻（GetTickCount64）まではファイルを開き直さない
+static constexpr ULONGLONG OPEN_RETRY_MS = 5 * 60 * 1000;      // ファイルを開けなかったときの再試行の間隔
 
 // ログファイルを開く（日付が変わっていれば旧ファイルを閉じて新ファイルを開く）
 //
 // g_current_date は YYYYMMDD 複合値で年月日を一括比較する。wDay のみの比較では
 // 月をまたいだ同日（例：1/31 → 3/31）でローテーションが起きない問題を防ぐ。
+//
+// 出力先が届かないネットワーク共有だと、開く処理が失敗するまで数秒以上止まる。ログはメインスレッドも書くため、
+// 書き込みのたびに開き直すと画面が固まる。失敗後は OPEN_RETRY_MS が過ぎるまで開き直さず、その間のログは捨てる。
 static void open_or_rotate() {
     SYSTEMTIME st;
     GetLocalTime(&st);
@@ -34,6 +39,8 @@ static void open_or_rotate() {
     if (_snwprintf_s(path, _TRUNCATE, L"%s\\sysmeters_%04d%02d%02d.log",
                      g_log_dir, st.wYear, st.wMonth, st.wDay) < 0) return;
 
+    if (GetTickCount64() < g_next_open_tick) return;
+
     g_file = CreateFileW(path,
         GENERIC_WRITE, FILE_SHARE_READ,
         nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -41,6 +48,9 @@ static void open_or_rotate() {
     if (g_file != INVALID_HANDLE_VALUE) {
         SetFilePointer(g_file, 0, nullptr, FILE_END);
         g_current_date = date;
+    }
+    else {
+        g_next_open_tick = GetTickCount64() + OPEN_RETRY_MS;
     }
 }
 
