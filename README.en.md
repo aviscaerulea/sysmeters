@@ -128,7 +128,7 @@ When a metric exceeds the threshold in the configuration file, the corresponding
 
 ### Alert Sound
 
-When any monitored item exceeds its threshold, `alert.wav` is played. The Proc / Thread / Handle thresholds are the exception: they only turn the text red and raise neither an alert sound nor a Toast notification. A hysteresis mechanism prevents the same item from sounding again until it falls below the reset threshold. Alert sounds for CPU, GPU, RAM, and VRAM are judged on an average of the most recent samples to prevent false alarms from momentary spikes.
+When any monitored item exceeds its threshold, `alert.wav` is played. The temperature caution threshold and the Proc / Thread / Handle thresholds are the exceptions: they only change the display color and raise neither an alert sound nor a Toast notification. A hysteresis mechanism prevents the same item from sounding again until it falls below the reset threshold. Alert sounds for CPU, GPU, RAM, and VRAM are judged on an average of the most recent samples to prevent false alarms from momentary spikes.
 
 - To address the problem of the beginning being cut off when BLE headphones enter power saving mode, a 19kHz inaudible tone is inserted before and after playback
 - Playback uses WASAPI shared mode, so it coexists with audio from other applications
