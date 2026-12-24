@@ -249,6 +249,7 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
     // 初回 WM_TIMER までの約 0.9 秒間、下部空白付きの誤サイズウィンドウが表示される。
     // トグル経路（IDM_VIS_*）と同じく compute_preferred_height + apply_window_height で先行リサイズする
     apply_window_height(renderer_->compute_preferred_height(*metrics_, vis_));
+    move_onto_monitor();
     InvalidateRect(hwnd_, nullptr, FALSE);
 
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
@@ -375,6 +376,25 @@ void AppWindow::apply_window_height(int target_client_h) {
         SetWindowPos(hwnd_, nullptr, 0, 0, full_w, full_h,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+}
+
+// どのモニタにも載っていないウィンドウを、最寄りモニタの作業領域へ寄せる
+//
+// モニタの構成変更や設定の誤りで [window] x / y が画面外を指すと、起動してもウィンドウが見えない。
+// 一部でも載っていれば、利用者が選んだ位置として動かさない。
+void AppWindow::move_onto_monitor() {
+    RECT rc;
+    GetWindowRect(hwnd_, &rc);
+    if (MonitorFromRect(&rc, MONITOR_DEFAULTTONULL)) return;
+
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(MonitorFromRect(&rc, MONITOR_DEFAULTTONEAREST), &mi)) return;
+
+    // 作業領域より大きいウィンドウは、タイトルバーをつかめるよう左上を優先して収める
+    const int x = max(mi.rcWork.left, min(rc.left, mi.rcWork.right  - (rc.right  - rc.left)));
+    const int y = max(mi.rcWork.top,  min(rc.top,  mi.rcWork.bottom - (rc.bottom - rc.top)));
+    SetWindowPos(hwnd_, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void AppWindow::on_claude_done(int account_index) {

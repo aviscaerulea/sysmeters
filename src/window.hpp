@@ -122,6 +122,8 @@ private:
     void update_window_size();
     // 指定の client 領域高さでウィンドウをリサイズする
     void apply_window_height(int target_client_h);
+    // どのモニタにも載っていないウィンドウを、最寄りモニタの作業領域へ寄せる
+    void move_onto_monitor();
     void update_os_label();  // OS バージョンラベルをレジストリから再取得する
     void add_tray_icon();
     void remove_tray_icon();
