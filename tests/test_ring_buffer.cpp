@@ -34,7 +34,7 @@ TEST_CASE("RingBuffer<float>: 空のときの average は T{}") {
     CHECK(rb.average(3) == 0.0f);
 }
 
-TEST_CASE("RingBuffer: at は容量を超えても循環参照しない（最新 N 個のみ保持）") {
+TEST_CASE("RingBuffer: 容量を超えて push しても at は最新 N 個を古い順に返す") {
     RingBuffer<int, 4> rb;
     for (int i = 0; i < 10; ++i) {
         rb.push(i);
