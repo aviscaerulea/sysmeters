@@ -255,8 +255,11 @@ void Renderer::draw_section_label_with_model(float x, float y, float ww,
         wchar_t lbl[48] = {};
         mbstowcs_s(nullptr, lbl, model_name, _TRUNCATE);
         set_brush_color(brush_text_, cfg.col_text, 0.6f);
+        // 折り返すと 2 行目がグラフの背景に隠れるため、描画の間だけ折り返しを止める
+        font_small_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         render_target_->DrawText(lbl, static_cast<UINT32>(wcslen(lbl)), font_small_,
             D2D1::RectF(x + PREFIX_W, y, x + ww, y + SECTION_H), brush_text_);
+        font_small_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
     }
 }
 
