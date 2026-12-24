@@ -70,6 +70,9 @@ struct CpuCollector::Impl {
     HANDLE    hmutex_pci   = nullptr;      // AMD SMN 読み取り時の PCI アクセス排他ミューテックス
 
     char cpu_name[48] = {};  // CPUID ブランド文字列
+
+    // PDH カウンタと温度取得の初期化を分けるためのメンバ関数（Impl は private なので自由関数にできない）
+    bool init_pdh();
 };
 
 // ファイルの SHA-256 を計算し、期待値と一致するか検証する
@@ -152,20 +155,22 @@ static std::vector<std::pair<UINT, UINT>> enum_core_instances() {
     return out;
 }
 
-bool CpuCollector::init() {
-    impl_ = new Impl();
-
-    // --- PDH 初期化 ---
-    if (PdhOpenQuery(nullptr, 0, &impl_->query) != ERROR_SUCCESS) {
+// 使用率とシステム統計の PDH カウンタを登録し、初回サンプリングを行う
+//
+// 全体使用率を取得できる状態なら true。全体カウンタだけが失敗しても、残りは登録して使う
+bool CpuCollector::Impl::init_pdh() {
+    if (PdhOpenQuery(nullptr, 0, &query) != ERROR_SUCCESS) {
+        query = nullptr;
         log_error("CPU PDH init failed");
         return false;
     }
 
     // 全体使用率カウンタ
-    if (PdhAddEnglishCounterW(impl_->query, L"\\Processor Information(_Total)\\% Processor Time",
-                              0, &impl_->counter_total) != ERROR_SUCCESS) {
+    const bool total_ok = PdhAddEnglishCounterW(query, L"\\Processor Information(_Total)\\% Processor Time",
+                                                0, &counter_total) == ERROR_SUCCESS;
+    if (!total_ok) {
+        counter_total = nullptr;
         log_error("CPU PDH: Failed to add total counter");
-        return false;
     }
 
     // 論理コア別カウンタ（全プロセッサグループ分を登録）
@@ -177,18 +182,27 @@ bool CpuCollector::init() {
         wchar_t buf[64];
         swprintf_s(buf, L"\\Processor Information(%u,%u)\\%% Processor Time", node, index);
         PDH_HCOUNTER hc = nullptr;
-        if (PdhAddEnglishCounterW(impl_->query, buf, 0, &hc) == ERROR_SUCCESS)
-            impl_->counter_cores.push_back(hc);
+        if (PdhAddEnglishCounterW(query, buf, 0, &hc) == ERROR_SUCCESS)
+            counter_cores.push_back(hc);
     }
-    impl_->core_count = static_cast<int>(impl_->counter_cores.size());
-    if (impl_->core_count == 0) log_error("CPU PDH: no per-core counters registered");
+    core_count = static_cast<int>(counter_cores.size());
+    if (core_count == 0) log_error("CPU PDH: no per-core counters registered");
 
-    PdhAddEnglishCounterW(impl_->query, PDH_SYSTEM_PROCESSES, 0, &impl_->counter_processes);
-    PdhAddEnglishCounterW(impl_->query, PDH_SYSTEM_THREADS,   0, &impl_->counter_threads);
-    PdhAddEnglishCounterW(impl_->query, PDH_PROCESS_HANDLES,  0, &impl_->counter_handles);
+    PdhAddEnglishCounterW(query, PDH_SYSTEM_PROCESSES, 0, &counter_processes);
+    PdhAddEnglishCounterW(query, PDH_SYSTEM_THREADS,   0, &counter_threads);
+    PdhAddEnglishCounterW(query, PDH_PROCESS_HANDLES,  0, &counter_handles);
 
     // 最初のサンプリング（PDH は 2 回目以降が有効）
-    PdhCollectQueryData(impl_->query);
+    PdhCollectQueryData(query);
+
+    return total_ok;
+}
+
+bool CpuCollector::init() {
+    impl_ = new Impl();
+
+    // PDH に失敗しても、CPU 名と温度は PDH に依存しないため初期化を続ける
+    const bool pdh_ok = impl_->init_pdh();
 
     // --- CPUID ブランド文字列取得（管理者権限・COM 不要）---
     {
@@ -252,7 +266,7 @@ bool CpuCollector::init() {
     }
     if (impl_->vendor == CpuVendor::Unknown) {
         log_error("PawnIO: unsupported CPU vendor, temperature unavailable");
-        return true;
+        return pdh_ok;
     }
 
     // --- PawnIO ドライバ経由の CPU 温度取得初期化 ---
@@ -272,7 +286,7 @@ bool CpuCollector::init() {
 
     if (impl_->hdev_pawnio == INVALID_HANDLE_VALUE) {
         log_error("PawnIO: device not found (install PawnIO driver for CPU temp)");
-        return true;  // 温度なしで継続
+        return pdh_ok;  // 温度なしで継続
     }
 
     // exe と同ディレクトリにある、ベンダー別の PawnIO モジュール（Intel：IntelMSR.bin、AMD：AMDFamily17.bin）を読み込む
@@ -283,7 +297,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: failed to resolve exe path");
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
     // exe パスの末尾ファイル名をベンダー別のバイナリ名に置換
     wchar_t* last_sep = wcsrchr(exe_path, L'\\');
@@ -291,7 +305,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: failed to resolve exe path");
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
     const wchar_t* bin_name = (impl_->vendor == CpuVendor::Amd) ? L"AMDFamily17.bin" : L"IntelMSR.bin";
     // コピー先の残り幅がバイナリ名＋終端に足りない場合は wcscpy_s が abort するため事前に検査する
@@ -300,7 +314,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: exe directory path too long for %ls", bin_name);
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
     wcscpy_s(last_sep + 1, remain, bin_name);
 
@@ -310,7 +324,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: %ls not found", bin_name);
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
 
     DWORD bin_size = GetFileSize(hfile, nullptr);
@@ -319,7 +333,7 @@ bool CpuCollector::init() {
         CloseHandle(hfile);
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
     std::vector<BYTE> bin_data(bin_size);
     DWORD read_bytes = 0;
@@ -330,7 +344,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: failed to read %ls", bin_name);
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
 
     // SHA-256 ハッシュ検証（改ざん防止）
@@ -339,7 +353,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: binary hash mismatch: %ls", bin_name);
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
 
     // モジュールをロード
@@ -355,7 +369,7 @@ bool CpuCollector::init() {
         log_error("PawnIO: IOCTL_PIO_LOAD_BINARY failed (err=%lu)", GetLastError());
         CloseHandle(impl_->hdev_pawnio);
         impl_->hdev_pawnio = INVALID_HANDLE_VALUE;
-        return true;
+        return pdh_ok;
     }
 
     if (impl_->vendor == CpuVendor::Intel) {
@@ -381,7 +395,7 @@ bool CpuCollector::init() {
         impl_->pawnio_avail = true;
         log_info("PawnIO: CPU temp init OK (AMD SMN)");
     }
-    return true;
+    return pdh_ok;
 }
 
 void CpuCollector::update(CpuMetrics& out) {
