@@ -17,7 +17,8 @@
 //
 // checkip.amazonaws.com への HTTPS GET でグローバル IP を取得する。
 // WinHTTP バックグラウンドスレッドで非同期取得し、完了時に WM_IP_DONE を通知する。
-// 取得間隔は呼び出し元タイマー（5 分）で制御する。
+// 呼び出し元タイマー（5 分）で定期取得するほか、IP インタフェースの変化（切断を除く）を
+// 検知したときも即時に取得する。
 class IpCollector {
 public:
     // HWND はバックグラウンドスレッド完了時に WM_IP_DONE を投げる先
