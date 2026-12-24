@@ -8,7 +8,6 @@
 #include <json.hpp>
 #include "logger.hpp"
 #include <cwchar>
-#include <cstdio>
 
 using json = nlohmann::json;
 
@@ -44,13 +43,108 @@ static bool is_newer_version(const std::wstring& latest, const std::wstring& cur
     return lPat > cPat;
 }
 
+// 更新確認 1 回にかける時間の上限（ms）
+//
+// 終了処理がこのスレッドの完了を待つため、応答の遅い相手でも終了が長引かないよう全体に上限を設ける。
+// 終了処理の合計待ち時間は多重起動排他の待ち幅（main.cpp）にも影響する。
+static constexpr DWORD CHECK_TIMEOUT_MS = 10000;
+
+// 非同期リクエスト 1 件の完了待ちに使う状態
+//
+// 時間切れでハンドルを閉じた後にも WinHTTP はコールバックを呼ぶため、呼び出し側のスタックには置けない。
+// 最後の通知（HANDLE_CLOSING）を受けたコールバックが解放する。
+struct RequestContext {
+    HANDLE done   = CreateEventW(nullptr, FALSE, FALSE, nullptr);  // 1 操作の完了（自動リセット）
+    bool   ok     = false;
+    DWORD  bytes  = 0;     // 直前の読み取りで受信したバイト数（0 で本文の終端）
+    char   buf[8192];
+
+    ~RequestContext() { if (done) CloseHandle(done); }
+};
+
+// WinHTTP の状態通知を RequestContext へ反映する
+static void CALLBACK on_request_status(HINTERNET, DWORD_PTR context, DWORD status, LPVOID, DWORD info_len) {
+    auto* ctx = reinterpret_cast<RequestContext*>(context);
+    if (!ctx) return;
+
+    switch (status) {
+    case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING:
+        delete ctx;
+        return;
+    case WINHTTP_CALLBACK_STATUS_READ_COMPLETE:
+        ctx->bytes = info_len;
+        ctx->ok    = true;
+        break;
+    case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+    case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+        ctx->ok = true;
+        break;
+    case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+        ctx->ok = false;
+        break;
+    default:
+        return;
+    }
+    SetEvent(ctx->done);
+}
+
+// 発行した非同期操作の完了を期限まで待ち、成功したかを返す
+static bool wait_done(const RequestContext& ctx, ULONGLONG deadline) {
+    const ULONGLONG now  = GetTickCount64();
+    const DWORD     left = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
+    if (WaitForSingleObject(ctx.done, left) != WAIT_OBJECT_0) {
+        log_error("update check: deadline exceeded");
+        return false;
+    }
+    return ctx.ok;
+}
+
+// リクエストを送信し、レスポンスボディを受け取る（失敗時は空文字）
+static std::string exchange(HINTERNET req, RequestContext& ctx) {
+    static constexpr size_t MAX_RESP_BYTES = 1 * 1024 * 1024;
+    const ULONGLONG deadline = GetTickCount64() + CHECK_TIMEOUT_MS;
+
+    if (!WinHttpSendRequest(req, nullptr, 0, nullptr, 0, 0, reinterpret_cast<DWORD_PTR>(&ctx)) ||
+        !wait_done(ctx, deadline) ||
+        !WinHttpReceiveResponse(req, nullptr) ||
+        !wait_done(ctx, deadline)) {
+        log_error("update check: request failed (offline?)");
+        return {};
+    }
+
+    DWORD status_code = 0;
+    DWORD status_size = sizeof(status_code);
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                        nullptr, &status_code, &status_size, nullptr);
+    if (status_code != 200) {
+        log_error("update check: HTTP %lu", status_code);
+        return {};
+    }
+
+    std::string body;
+    for (;;) {
+        if (!WinHttpReadData(req, ctx.buf, sizeof(ctx.buf), nullptr) || !wait_done(ctx, deadline)) {
+            log_error("update check: response read failed");
+            return {};
+        }
+        if (ctx.bytes == 0) return body;
+        if (body.size() + ctx.bytes > MAX_RESP_BYTES) {
+            log_error("update check: response too large");
+            return {};
+        }
+        body.append(ctx.buf, ctx.bytes);
+    }
+}
+
 // GitHub API へ HTTPS GET を発行し、レスポンスボディ（UTF-8）を返す
 //
 // GitHub は User-Agent ヘッダ必須。認証は不要（公開リポジトリ）。
-// 失敗時は空文字を返す。collector_claude の http_get と同等のタイムアウトを設定する。
+// 失敗時は空文字を返す。
+// 同期呼び出しのタイムアウトは部分受信 1 回ごとに適用され、ヘッダーや本文を少しずつ返す相手では
+// 合計時間に上限がない。全体を CHECK_TIMEOUT_MS で打ち切れるよう非同期で呼ぶ。
 static std::string github_get() {
     HINTERNET session = WinHttpOpen(L"sysmeters/1.0",
-        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0);
+        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, WINHTTP_FLAG_ASYNC);
     if (!session) return {};
 
     HINTERNET conn = WinHttpConnect(session, GH_HOST, INTERNET_DEFAULT_HTTPS_PORT, 0);
@@ -60,6 +154,7 @@ static std::string github_get() {
         nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE);
     if (!req) { WinHttpCloseHandle(conn); WinHttpCloseHandle(session); return {}; }
 
+    // 相手に届かないときは全体の上限を待たずに失敗させる（collector_claude の http_get と同じ値）
     DWORD timeout_ms = 1500;
     WinHttpSetOption(req, WINHTTP_OPTION_RESOLVE_TIMEOUT, &timeout_ms, sizeof(timeout_ms));
     WinHttpSetOption(req, WINHTTP_OPTION_CONNECT_TIMEOUT, &timeout_ms, sizeof(timeout_ms));
@@ -70,56 +165,19 @@ static std::string github_get() {
                              -1L, WINHTTP_ADDREQ_FLAG_ADD);
 
     std::string body;
-    if (WinHttpSendRequest(req, nullptr, 0, nullptr, 0, 0, 0) &&
-        WinHttpReceiveResponse(req, nullptr)) {
-        DWORD status_code = 0;
-        DWORD status_size = sizeof(status_code);
-        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                            nullptr, &status_code, &status_size, nullptr);
-        if (status_code != 200) {
-            char msg[48];
-            snprintf(msg, sizeof(msg), "update check: HTTP %lu", status_code);
-            log_error(msg);
-        }
-        else {
-            // レスポンスボディ取得（1MB 上限）
-            // 受信タイムアウトは部分受信 1 回ごとに適用され合計時間に上限がないため、
-            // 終了処理の join がハングしないよう総時間デッドラインを設ける。
-            // 起動時 1 回のリリース情報取得（数十 KB）に長い猶予は不要で、
-            // 終了処理の直列待機時間（多重起動排他の待ち幅にも影響）を抑えるため 5 秒とする
-            static constexpr size_t MAX_RESP_BYTES = 1 * 1024 * 1024;
-            const ULONGLONG deadline = GetTickCount64() + 5000;
-            DWORD size = 0;
-            do {
-                if (GetTickCount64() > deadline) {
-                    log_error("update check: read deadline exceeded");
-                    body.clear();
-                    break;
-                }
-                if (!WinHttpQueryDataAvailable(req, &size)) {
-                    log_error("update check: response read failed");
-                    body.clear();
-                    break;
-                }
-                if (size == 0) break;
-                if (body.size() + size > MAX_RESP_BYTES) {
-                    log_error("update check: response too large");
-                    body.clear();
-                    break;
-                }
-                std::string chunk(size, '\0');
-                DWORD read = 0;
-                if (!WinHttpReadData(req, chunk.data(), size, &read)) {
-                    log_error("update check: response read failed");
-                    body.clear();
-                    break;
-                }
-                body.append(chunk, 0, read);
-            } while (size > 0);
-        }
+    auto* ctx = new RequestContext;
+    DWORD_PTR ctx_value = reinterpret_cast<DWORD_PTR>(ctx);
+    if (ctx->done &&
+        WinHttpSetOption(req, WINHTTP_OPTION_CONTEXT_VALUE, &ctx_value, sizeof(ctx_value)) &&
+        WinHttpSetStatusCallback(req, on_request_status,
+            WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0)
+            != WINHTTP_INVALID_STATUS_CALLBACK) {
+        body = exchange(req, *ctx);
     }
     else {
-        log_error("update check: request failed (offline?)");
+        // コールバックを登録できていないため、解放する通知は届かない
+        log_error("update check: callback setup failed");
+        delete ctx;
     }
 
     WinHttpCloseHandle(req);
