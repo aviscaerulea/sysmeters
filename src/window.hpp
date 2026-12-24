@@ -130,7 +130,8 @@ private:
     void show_balloon(uint32_t fired_mask);
     // 指定タイトル・本文で Toast 通知（情報レベル）を表示する
     // mute_default_sound が true のとき、Toast の OS 標準通知音を消す（呼び出し側が別途専用音を鳴らす場合用）
-    void show_notify(const wchar_t* title, const wchar_t* body, bool mute_default_sound = false);
+    // 発行できたら true を返す
+    bool show_notify(const wchar_t* title, const wchar_t* body, bool mute_default_sound = false);
     // 起動時に GitHub リリースチェックをバックグラウンドスレッドで開始する（create() から 1 度だけ呼ぶ）
     void start_update_check();
     // WM_UPDATE_DONE 受信時に新版状態を確定し、未通知版なら Toast 通知する

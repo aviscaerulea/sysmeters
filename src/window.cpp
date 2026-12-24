@@ -437,7 +437,8 @@ void AppWindow::show_balloon(uint32_t fired_mask) {
 // mute_default_sound が true のとき、Toast の OS 標準通知音を消す（NIIF_NOSOUND）。
 // 呼び出し側が別途専用の通知音を再生し、二重再生を避けたい場合に使う
 // （閾値警告 Toast の show_balloon と同じ方式。既定 false は更新確認 Toast 用）。
-void AppWindow::show_notify(const wchar_t* title, const wchar_t* body, bool mute_default_sound) {
+// 発行できたら true を返す
+bool AppWindow::show_notify(const wchar_t* title, const wchar_t* body, bool mute_default_sound) {
     NOTIFYICONDATAW nid{};
     nid.cbSize      = sizeof(nid);
     nid.hWnd        = hwnd_;
@@ -446,7 +447,7 @@ void AppWindow::show_notify(const wchar_t* title, const wchar_t* body, bool mute
     nid.dwInfoFlags = NIIF_INFO | (mute_default_sound ? NIIF_NOSOUND : 0);
     wcsncpy_s(nid.szInfoTitle, title, _TRUNCATE);
     wcsncpy_s(nid.szInfo,      body,  _TRUNCATE);
-    Shell_NotifyIconW(NIM_MODIFY, &nid);
+    return Shell_NotifyIconW(NIM_MODIFY, &nid) != FALSE;
 }
 
 // GitHub リリースチェックを別スレッドで開始する
@@ -703,7 +704,7 @@ static void save_reg_string(LPCWSTR name, const std::wstring& value) {
 // 新版状態を確定し、未通知版なら Toast 通知する（WM_UPDATE_DONE 受信時に UI スレッドで呼ぶ）
 //
 // 通知済みバージョンをレジストリに記録し、前回値と異なるときだけ通知する。
-// フルスクリーン中は通知済みフラグを書かず保留し、次回起動で再試行される。
+// フルスクリーン中と Toast の発行に失敗したときは通知済みフラグを書かず保留し、次回起動で再試行される。
 void AppWindow::on_update_available(const std::wstring& latest_tag) {
     update_available_  = true;
     update_latest_tag_ = latest_tag;
@@ -712,11 +713,14 @@ void AppWindow::on_update_available(const std::wstring& latest_tag) {
     if (notified == latest_tag) return;  // この版は通知済み
     if (fullscreen_mute_ && is_fullscreen_app_running()) return;
 
-    save_reg_string(REG_NOTIFIED_VERSION, latest_tag);
     wchar_t body[128];
     // tag は GitHub 由来で長さ無制限のため、あふれ時は切り詰める（swprintf_s は abort する）
     _snwprintf_s(body, _TRUNCATE, L"sysmeters v%hs → %ls", APP_VERSION, latest_tag.c_str());
-    show_notify(L"新しいバージョンがあります", body);
+    if (!show_notify(L"新しいバージョンがあります", body)) {
+        log_error("update available: notify failed");
+        return;
+    }
+    save_reg_string(REG_NOTIFIED_VERSION, latest_tag);
     log_info("update available: notified");
 }
 
