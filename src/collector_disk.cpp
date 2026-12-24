@@ -192,11 +192,13 @@ void DiskCollector::update(std::vector<DiskMetrics>& disks) {
 void DiskCollector::update_space(std::vector<DiskMetrics>& disks) {
     if (!impl_) return;
 
-    // GetDiskFreeSpaceExW の第 3 引数が総容量、第 4 引数がドライブ全体の空き容量
+    // 総容量と空き容量は、どちらも実行ユーザーが使える範囲の値で揃える。
+    // ディスククォータが有効だと総容量（第 3 引数）は割り当て枠になるため、ドライブ全体の空き容量
+    // （第 4 引数）と組み合わせると使用率が狂う。第 2 引数の空き容量なら、割り当て枠に対する使用率になる
     auto fetch = [](char drive, DiskMetrics& dm) {
         wchar_t path[4] = {static_cast<wchar_t>(drive), L':', L'\\', L'\0'};
         ULARGE_INTEGER free_bytes{}, total_bytes{};
-        if (!GetDiskFreeSpaceExW(path, nullptr, &total_bytes, &free_bytes)) {
+        if (!GetDiskFreeSpaceExW(path, &free_bytes, &total_bytes, nullptr)) {
             dm.total_gb = dm.used_gb = dm.used_pct = 0.f;
             return;
         }
