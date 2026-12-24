@@ -307,13 +307,13 @@ int AppWindow::client_width() const {
 // 指定の client 領域高さでウィンドウをリサイズする
 //
 // target_client_h は物理 px。（renderer 側で scale 適用済み）
-// MIN_CLIENT_H クランプ・モニタ作業領域クランプ・キャッシュ判定・renderer.resize() を行う。
-// 表示トグル経路は呼び出し前に last_pref_h_ = 0 を設定してキャッシュを無効化する。
+// MIN_CLIENT_H クランプ・モニタ作業領域クランプ・renderer.resize() を行う。
+// 要求値の前回値は覚えず、毎回ウィンドウの実サイズと比べる（OS がサイズを変えても次の周期で直るように）。
 // MIN_CLIENT_H はドラッグ可能領域の確保が目的の物理値のためスケールしない。
 void AppWindow::apply_window_height(int target_client_h) {
+    // 最小化中の GetWindowRect は最小化位置の矩形を返し、比較できない。復元後の周期で適用する
+    if (IsIconic(hwnd_)) return;
     int client_h = max(target_client_h, MIN_CLIENT_H);
-    if (client_h == last_pref_h_) return;
-    last_pref_h_ = client_h;
 
     RECT adj = {0, 0, client_width(), client_h};
     AdjustWindowRectEx(&adj, WND_STYLE, FALSE, WND_EX_STYLE);
@@ -892,7 +892,6 @@ void AppWindow::save_visibility() {
 // （二段表示防止のため SetWindowPos を paint() より先行させる。表示トグルとコンパクト切替が共用）
 void AppWindow::relayout_window() {
     int new_pref_h = renderer_->compute_preferred_height(*metrics_, vis_);
-    last_pref_h_ = 0;  // apply_window_height のキャッシュを無効化
     apply_window_height(new_pref_h);
     InvalidateRect(hwnd_, nullptr, FALSE);
     UpdateWindow(hwnd_);

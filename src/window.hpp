@@ -69,7 +69,6 @@ private:
 
     HWND hwnd_         = nullptr;
     HINSTANCE hinst_   = nullptr;
-    int  last_pref_h_  = 0;            // update_window_size 早期リターン用キャッシュ
     bool topmost_        = DEF_TOPMOST;
     bool toast_alert_    = DEF_TOAST_ALERT;
     bool fullscreen_mute_ = DEF_FULLSCREEN_MUTE;  // フルスクリーンアプリ実行中は通知・警告音を抑制
