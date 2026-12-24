@@ -177,6 +177,8 @@ For accounts billed for usage beyond the plan limit, the overage amount `$X.X` i
 
 Download the ZIP from the [releases page](https://github.com/aviscaerulea/sysmeters/releases/latest) and extract it into any directory.
 
+When updating by extracting into the same directory, do not overwrite `sysmeters.local.toml`. The ZIP contains an empty `sysmeters.local.toml`, so overwriting it erases the settings you wrote.
+
 #### From Scoop
 
 Install via [Scoop](https://scoop.sh/).

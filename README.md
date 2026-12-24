@@ -192,6 +192,8 @@ Claude Code セクションは条件が多いため、色ごとに分けて整�
 
 [リリースページ](https://github.com/aviscaerulea/sysmeters/releases/latest)の ZIP をダウンロードします。次に任意のディレクトリへ展開します。
 
+更新するときに同じ場所へ展開する場合は、`sysmeters.local.toml` を上書きしないでください。ZIP には空の `sysmeters.local.toml` が入っているため、上書きすると自分で書いた設定が消えます。
+
 #### Scoop から
 
 [Scoop](https://scoop.sh/) でインストールできます。
