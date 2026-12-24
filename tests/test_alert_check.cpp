@@ -98,6 +98,48 @@ TEST_CASE("AlertManager::check: Claude Main リセット時刻未取得のとき
     CHECK((r & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
 }
 
+TEST_CASE("AlertManager::check: リセット通過後の 5h/7d 使用率 100% では発火しない") {
+    AlertManager mgr;
+    AppConfig cfg;
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    for (ClaudeMetrics* c : {&m.claude_main, &m.claude_sub}) {
+        c->account_enabled   = true;
+        c->avail             = true;
+        c->five_h_pct        = 100.f;
+        c->seven_d_pct       = 100.f;
+        c->five_h_resets_ts  = time(nullptr) - 1;
+        c->seven_d_resets_ts = time(nullptr) - 1;
+    }
+    uint32_t r = mgr.check(m, cfg, true);
+    CHECK((r & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+    CHECK((r & bit(AlertManager::CLAUDE_MAIN_7D)) == 0);
+    CHECK((r & bit(AlertManager::CLAUDE_SUB_5H))  == 0);
+    CHECK((r & bit(AlertManager::CLAUDE_SUB_7D))  == 0);
+}
+
+TEST_CASE("AlertManager::check: リセット通過で発火状態を解除し新ウィンドウで再発火する") {
+    AlertManager mgr;
+    AppConfig cfg;          // warn_claude_5h_pct = 20（既定）
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    m.claude_main.account_enabled  = true;
+    m.claude_main.avail            = true;
+    m.claude_main.five_h_pct       = 100.f;
+    m.claude_main.five_h_resets_ts = time(nullptr) + 9000;
+    uint32_t r1 = mgr.check(m, cfg, true);
+    CHECK((r1 & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
+
+    m.claude_main.five_h_resets_ts = time(nullptr) - 1;  // リセット通過（値は旧ウィンドウのまま）
+    uint32_t r2 = mgr.check(m, cfg, true);
+    CHECK((r2 & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+
+    m.claude_main.five_h_pct       = 50.f;
+    m.claude_main.five_h_resets_ts = time(nullptr) + 17800;  // 新ウィンドウの開始直後（ペース約 1%）
+    uint32_t r3 = mgr.check(m, cfg, true);
+    CHECK((r3 & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
+}
+
 TEST_CASE("AlertManager::check: Claude Sub の発火は Main と独立") {
     // Sub だけ閾値超過、Main は閾値未満。Sub のビットだけ立ち Main は立たないことを確認する。
     AlertManager mgr;

@@ -1289,7 +1289,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     // Usage API 取得（間隔 usage_interval_sec + API 遅延）まで旧ウィンドウのまま残る。
     // その間に旧使用率を描くと通知と画面が食い違うため、描画だけ「終わったウィンドウは 0%、
     // リセット時刻はプレースホルダ、ペース線なし」に置き換える。通知設定には依存しない。
-    // 実値（five_h_pct）は通知本文の「直前 N%」と警告判定が参照するため書き換えない。
+    // 実値（five_h_pct）は通知本文の「直前 N%」が参照するため書き換えない。
     // API が旧ウィンドウを返し続けても同じ規則で 0% になるため、表示がちらつかない。
     // nudge（collector_claude.cpp）も rts <= now を「ウィンドウ終了」と扱っており解釈を揃える。
     // 濃色オーバーレイは pct(0) > delta_start が偽になり自然に消える

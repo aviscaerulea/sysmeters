@@ -475,8 +475,12 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
     // 描画側の赤判定（100% 到達、または超過率が閾値以上）と発火条件を一致させるため。
     // ウィンドウ終盤は理想ペースが高く超過率だけでは閾値に届かないが、使い切りは最も知りたい事象だ。
     // 100% の間は判定値が閾値以上に張り付くため、新ウィンドウで使用率が下がるまで再発火しない。
+    // 理想ペースが 100% になるのはリセット時刻の通過後だけで、手元の使用率は終わったウィンドウの値だ。
+    // 使用率 0% とみなして判定し、発火済みの状態を解除する（解除しないと、新ウィンドウの値が
+    // 最初から閾値以上のときに発火しない）
     // 黄（ペース超過のみ）では発火しない。
     auto claude_pace_value = [](float pct, float expected, float warn) {
+        if (expected >= 100.f) return -expected;
         float over = pct - expected;
         return (pct >= 100.f) ? std::max(over, warn) : over;
     };
