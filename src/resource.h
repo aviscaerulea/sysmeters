@@ -34,7 +34,7 @@
 #define IDM_ALWAYS_ALERT_GPU       122
 #define IDM_ALWAYS_ALERT_TEMP_GPU  123
 #define IDM_ALWAYS_ALERT_TEMP_DISK 124
-// ドライブ別表示トグル（動的レンジ、ID = BASE + (レター - 'A')、200〜225 を予約。既存 100〜116 と衝突しない）
+// ドライブ別表示トグル（動的レンジ、ID = BASE + (レター - 'A')、200〜225 を予約。既存 100〜124 と衝突しない）
 #define IDM_VIS_DISK_DRIVE_BASE 200
 // Claude API バックグラウンド完了通知
 #define WM_CLAUDE_DONE  (WM_USER + 2)
