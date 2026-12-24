@@ -70,18 +70,20 @@ if (-not (Test-Path $msrDest) -or -not (Test-Path $amdDest)) {
     foreach ($entry in $zip.Entries) {
         if ($entry.Name -eq "IntelMSR.bin" -and -not (Test-Path $msrDest)) {
             $stream = $entry.Open()
-            $fs = [System.IO.File]::Create($msrDest)
+            $fs = [System.IO.File]::Create("$msrDest.tmp")
             $stream.CopyTo($fs)
             $fs.Close()
             $stream.Close()
+            Move-Item -Path "$msrDest.tmp" -Destination $msrDest -Force
             Write-Host "  -> $msrDest"
         }
         if ($entry.Name -eq "AMDFamily17.bin" -and -not (Test-Path $amdDest)) {
             $stream = $entry.Open()
-            $fs = [System.IO.File]::Create($amdDest)
+            $fs = [System.IO.File]::Create("$amdDest.tmp")
             $stream.CopyTo($fs)
             $fs.Close()
             $stream.Close()
+            Move-Item -Path "$amdDest.tmp" -Destination $amdDest -Force
             Write-Host "  -> $amdDest"
         }
     }
