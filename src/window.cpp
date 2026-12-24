@@ -325,17 +325,21 @@ void AppWindow::apply_window_height(int target_client_h) {
     AdjustWindowRectEx(&adj, WND_STYLE, FALSE, WND_EX_STYLE);
     int full_h = adj.bottom - adj.top;
 
-    // ウィンドウが属するモニタの作業領域を取得してクランプ（マルチモニタ対応）
+    RECT rc;
+    GetWindowRect(hwnd_, &rc);
+
+    // ウィンドウが属するモニタの作業領域を取得してクランプ（マルチモニタ対応）。
+    // モニタは現在の実サイズでなく、クランプ前の要求サイズで選ぶ。実サイズで選ぶと、高さの違うモニタを
+    // 上下にまたぐ位置でクランプの結果が次の選択を変え、周期ごとに高さが往復する
+    const RECT want = {rc.left, rc.top, rc.left + (adj.right - adj.left), rc.top + full_h};
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
-    HMONITOR hmon = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+    HMONITOR hmon = MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST);
     if (GetMonitorInfoW(hmon, &mi)) {
         int max_h = mi.rcWork.bottom - mi.rcWork.top;
         if (full_h > max_h) full_h = max_h;
     }
 
-    RECT rc;
-    GetWindowRect(hwnd_, &rc);
     // コンパクト切替では高さが MIN_CLIENT_H クランプで一致し得るため、幅の差分も見る
     if ((rc.bottom - rc.top) != full_h || (rc.right - rc.left) != (adj.right - adj.left)) {
         // 描画ターゲットのリサイズは SetWindowPos が同期送出する WM_SIZE ハンドラに任せる。
