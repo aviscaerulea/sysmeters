@@ -6,6 +6,7 @@
 #pragma comment(lib, "shell32.lib")
 #include <cstdarg>
 #include <cstdio>
+#include <cwchar>
 
 static CRITICAL_SECTION g_cs;
 static HANDLE           g_file         = INVALID_HANDLE_VALUE;
@@ -65,6 +66,12 @@ static void purge_old_logs() {
     do {
         int year = 0, month = 0, day = 0;
         if (swscanf_s(fd.cFileName, L"sysmeters_%4d%2d%2d.log", &year, &month, &day) == 3) {
+            // swscanf_s は日付より後ろの不一致を検出しない。利用者が置いた別名のログ
+            // （例：sysmeters_20250101_backup.log）を消さないよう、名前全体の一致を確かめる
+            wchar_t expected[MAX_PATH];
+            _snwprintf_s(expected, _TRUNCATE, L"sysmeters_%04d%02d%02d.log", year, month, day);
+            if (_wcsicmp(fd.cFileName, expected) != 0) continue;
+
             SYSTEMTIME file_st{};
             file_st.wYear  = static_cast<WORD>(year);
             file_st.wMonth = static_cast<WORD>(month);
