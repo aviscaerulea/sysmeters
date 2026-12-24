@@ -67,7 +67,8 @@ public:
     void apply_result(ClaudeMetrics& out, int delta_window_min, int delta_window_7d_min);
 
     // statusline 連携ファイルの更新の取り込み
-    // 1 秒周期でメインスレッドから呼ぶ。前回の呼び出しから更新がなければ何もしない。
+    // 1 秒周期でメインスレッドから呼ぶ。前回読み取れた時点から更新がなければ何もしない。
+    // 読み取りに失敗した更新は、次の呼び出しで読み直す。
     // 値を採るのは、同じ session_id の前回値から使用率かリセット時刻が変わったウィンドウだけとする。
     // 初めて見る session_id の値と、session_id のない値は採らない。
     // 表示値が変わり得るとき true を返し、呼び出し側は apply_result を呼ぶ
