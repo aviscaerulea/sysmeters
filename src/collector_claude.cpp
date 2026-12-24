@@ -449,11 +449,14 @@ static json fetch_or_cache(const fs::path& cache_path, double ttl,
     }
     if (token.empty()) return nullptr;
 
+    // 応答後の時刻だと通信の所要時間だけ経過が短くなり、TTL と同じ周期の取得が 1 周期遅れるため、
+    // 送信前の時刻を記録する
+    const double req_ts = now_ts();
     std::string body = http_get(L"api.anthropic.com", api_path, token, BETA_HEADER, out_status, cancel);
     if (body.empty()) {
         try {
             std::ofstream ofs(cache_path);
-            ofs << json{{"error", true}, {"_ts", now_ts()}}.dump();
+            ofs << json{{"error", true}, {"_ts", req_ts}}.dump();
         }
         catch (...) {}
         return nullptr;
@@ -680,6 +683,7 @@ void ClaudeCollector::do_fetch() {
 
     // --- Usage API ---
     int usage_status = 0;
+    const double usage_req_ts = now_ts();  // 送信前の時刻を記録する理由は fetch_or_cache を参照
     json usage_j = fetch_or_cache(cache_usage_path_, usage_ttl_, L"/api/oauth/usage", token, &usage_status, &shutdown_);
     if (usage_j == nullptr && !token.empty()) {
         log_error("Claude Usage API failed");
@@ -689,7 +693,7 @@ void ClaudeCollector::do_fetch() {
     if (usage_j != nullptr && !usage_j.contains("_ts")) {
         // 新規 API 取得 → タイムスタンプを付与してキャッシュ保存
         try {
-            usage_j["_ts"] = now_ts();
+            usage_j["_ts"] = usage_req_ts;
             std::ofstream ofs(cache_usage_path_);
             ofs << usage_j.dump();
         }
