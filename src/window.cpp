@@ -345,11 +345,13 @@ void AppWindow::on_claude_done(int account_index) {
     // WM_DESTROY 後に遅延到着した場合の二重防御
     if (account_index == 0) {
         if (!col_claude_main_) return;
+        if (alert_) check_claude_reset_notify();  // 反映前に判定する理由は関数のコメントを参照
         col_claude_main_->apply_result(metrics_->claude_main, cfg_->claude_delta_window_min,
                                        cfg_->claude_delta_window_7d_min);
     }
     else if (account_index == 1) {
         if (!col_claude_sub_) return;
+        if (alert_) check_claude_reset_notify();
         col_claude_sub_->apply_result(metrics_->claude_sub, cfg_->claude_delta_window_min,
                                       cfg_->claude_delta_window_7d_min);
     }
@@ -781,6 +783,8 @@ bool AppWindow::is_fullscreen_app_running() {
 // メトリクスを更新するのは 60 秒周期のフェッチ結果と statusline 連携の取り込みだけで、連携は終了済み
 // ウィンドウの値を採らない。そのため 1 秒周期のこの判定が「時計が five_h_resets_ts を通過した」
 // 瞬間に見る five_h_pct はリセット直前の使用率である（キャッシュ由来の過去値は下記の鮮度条件で除く）。
+// 取得結果の反映（on_claude_done）の直前にも呼ぶ。通過の直後に新ウィンドウの値を反映すると、
+// 周期判定の前に旧リセット時刻が消え、通知を取りこぼすためだ。
 // これを reset_notify_min_pct と比較し、以下なら通知しない。
 // Usage API 取得失敗（Err）中も前回値が残るため時計比較だけで判定できる。
 // 判定済みの値と RESET_NOTIFY_SAME_TS_TOLERANCE_SEC 以内の差のリセット時刻は同一とみなし、
