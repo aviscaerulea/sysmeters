@@ -111,9 +111,18 @@ void IpCollector::do_fetch() {
 
 DWORD WINAPI IpCollector::fetch_thread(LPVOID param) {
     auto* self = reinterpret_cast<IpCollector*>(param);
-    self->do_fetch();
-    self->fetching_.store(false);  // do_fetch 完了後の最終命令として実行
-    return 0;
+    for (;;) {
+        self->do_fetch();
+        // Idle への遷移はメンバへ触れる最後の命令とする（update() が Idle を見てハンドルを閉じるため）
+        if (self->shutting_down_.load()) {
+            self->fetch_state_.store(FetchState::Idle);
+            return 0;
+        }
+        FetchState expected = FetchState::Fetching;
+        if (self->fetch_state_.compare_exchange_strong(expected, FetchState::Idle)) return 0;
+        // 取得中に要求が届いていたため取り直す
+        self->fetch_state_.store(FetchState::Fetching);
+    }
 }
 
 void IpCollector::init(HWND notify_wnd) {
@@ -132,16 +141,20 @@ void WINAPI IpCollector::on_ip_change(PVOID context,
 
 void IpCollector::update() {
     std::lock_guard<std::mutex> lock(update_mutex_);
-    bool expected = false;
-    if (!fetching_.compare_exchange_strong(expected, true)) return;
+    // 取得中なら再取得を予約し、待機中なら取得を始める。取得スレッドが同時に Idle へ戻すと
+    // 交換が失敗して prev が最新値になるため、要求を落とさず取得の開始へ進む
+    FetchState prev = fetch_state_.load();
+    while (!fetch_state_.compare_exchange_weak(
+        prev, prev == FetchState::Idle ? FetchState::Fetching : FetchState::RefetchRequested)) {}
+    if (prev != FetchState::Idle) return;
     if (fetch_thread_) {
         // 前回スレッドのハンドルクローズ
-        // fetching_.store(false) はスレッド関数の最終命令のため、CAS 成功時点でスレッドはほぼ終了済みである
+        // Idle への遷移はスレッド関数の最終命令のため、ここに来た時点でスレッドはほぼ終了済みである
         CloseHandle(fetch_thread_);
         fetch_thread_ = nullptr;
     }
     fetch_thread_ = CreateThread(nullptr, 0, fetch_thread, this, 0, nullptr);
-    if (!fetch_thread_) fetching_.store(false);
+    if (!fetch_thread_) fetch_state_.store(FetchState::Idle);
 }
 
 void IpCollector::apply_result(NetMetrics& out) {

@@ -23,7 +23,7 @@ public:
     // HWND はバックグラウンドスレッド完了時に WM_IP_DONE を投げる先
     void init(HWND notify_wnd);
 
-    // 非同期 IP 取得を開始する（fetching_ が true の間は再起動しない）
+    // 非同期 IP 取得を開始する（取得中に呼ばれたら、完了後に 1 回だけ取り直す）
     void update();
 
     // WM_IP_DONE 受信時にメインスレッドで呼ぶ
@@ -37,7 +37,10 @@ public:
 
 private:
     std::atomic<HWND> notify_wnd_{nullptr};  // shutdown 後の PostMessage を防ぐため atomic
-    std::atomic<bool> fetching_ = false;
+    // 取得スレッドの状態。取得中に IP が変わると応答が古い経路の値になり得るため、
+    // 取得中の要求を RefetchRequested で覚えておく
+    enum class FetchState { Idle, Fetching, RefetchRequested };
+    std::atomic<FetchState> fetch_state_ = FetchState::Idle;
     std::atomic<bool> shutting_down_ = false;  // 取得スレッドの読み取りループを早期中断させる
     HANDLE            fetch_thread_ = nullptr;
     // update() の排他。タイマー（メインスレッド）と IP 変化の通知（スレッドプール）の両方から呼ばれ、
