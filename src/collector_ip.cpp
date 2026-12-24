@@ -133,9 +133,8 @@ void IpCollector::init(HWND notify_wnd) {
 }
 
 void WINAPI IpCollector::on_ip_change(PVOID context,
-    PMIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE type) {
-    // NIC 切断時はフェッチしても必ず失敗するためスキップする
-    if (type == MibDeleteInstance) return;
+    PMIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE) {
+    // インタフェースの削除でも取り直す。VPN の切断などでは別の経路が残り、グローバル IP が変わるため
     reinterpret_cast<IpCollector*>(context)->update();
 }
 
