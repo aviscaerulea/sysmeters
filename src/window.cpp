@@ -214,7 +214,8 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
     col_cpu_->update(metrics_->cpu);
     col_gpu_->update_gpu(metrics_->gpu);
     col_gpu_->update_vram(metrics_->vram);
-    // 初回は差分の基準を取るだけで値は出ない（2 回目の TIMER_CPU で確定する）
+    // 初回は差分の基準を取るだけで値は出ない。CPU は最初の TIMER_CPU で確定し、
+    // GPU は 3 tick に 1 回の収集と初回サンプルの破棄により 5 回目の TIMER_CPU で確定する
     col_topproc_->update(metrics_->cpu, metrics_->gpu, top_proc_);
     col_mem_->update(metrics_->mem);
     col_disk_->update(metrics_->disks);
@@ -312,7 +313,7 @@ int AppWindow::client_width() const {
 // 指定の client 領域高さでウィンドウをリサイズする
 //
 // target_client_h は物理 px。（renderer 側で scale 適用済み）
-// MIN_CLIENT_H クランプ・モニタ作業領域クランプ・renderer.resize() を行う。
+// MIN_CLIENT_H とモニタ作業領域でクランプする（描画ターゲットのリサイズは WM_SIZE ハンドラが行う）。
 // 要求値の前回値は覚えず、毎回ウィンドウの実サイズと比べる（OS がサイズを変えても次の周期で直るように）。
 // MIN_CLIENT_H はドラッグ可能領域の確保が目的の物理値のためスケールしない。
 void AppWindow::apply_window_height(int target_client_h) {
@@ -709,7 +710,7 @@ static void save_reg_string(LPCWSTR name, const std::wstring& value) {
 // 新版状態を確定し、未通知版なら Toast 通知する（WM_UPDATE_DONE 受信時に UI スレッドで呼ぶ）
 //
 // 通知済みバージョンをレジストリに記録し、前回値と異なるときだけ通知する。
-// フルスクリーン中と Toast の発行に失敗したときは通知済みフラグを書かず保留し、次回起動で再試行される。
+// フルスクリーン抑制が ON でフルスクリーン中のときと、Toast の発行に失敗したときは通知済みフラグを書かず保留し、次回起動で再試行される。
 void AppWindow::on_update_available(const std::wstring& latest_tag) {
     update_available_  = true;
     update_latest_tag_ = latest_tag;
@@ -790,7 +791,7 @@ bool AppWindow::is_fullscreen_app_running() {
 // 5h リセット時刻の通過をアカウント別に判定し、条件を満たせば通知する
 //
 // メトリクスを更新するのは 60 秒周期のフェッチ結果と statusline 連携の取り込みだけで、連携は終了済み
-// ウィンドウの値を採らない。そのため 1 秒周期のこの判定が「時計が five_h_resets_ts を通過した」
+// ウィンドウの値を採らない。そのため 1 秒以内の間隔で走るこの判定が「時計が five_h_resets_ts を通過した」
 // 瞬間に見る five_h_pct はリセット直前の使用率である（キャッシュ由来の過去値は下記の鮮度条件で除く）。
 // 取得結果の反映（on_claude_done）の直前にも呼ぶ。通過の直後に新ウィンドウの値を反映すると、
 // 周期判定の前に旧リセット時刻が消え、通知を取りこぼすためだ。
@@ -1130,7 +1131,8 @@ LRESULT AppWindow::handle_message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             // CPU/GPU/ハードフォールト更新（0.9 秒）：CPU グラフ描画タイミングを同期
             col_cpu_->update(metrics_->cpu);
             col_gpu_->update_gpu(metrics_->gpu);
-            // トッププロセスは大パーセンテージと同一 tick で更新し、面グラフ内の 2 つの数字の時点をそろえる
+            // トッププロセスは大パーセンテージと同一 tick で更新し、CPU の面グラフ内の 2 つの数字の時点をそろえる
+            // （GPU のトップ値は 3 tick に 1 回、約 2.7 秒間隔で更新するためそろわない）
             col_topproc_->update(metrics_->cpu, metrics_->gpu, top_proc_);
             col_mem_->update_hard_faults(metrics_->mem);
         }
@@ -1275,7 +1277,7 @@ LRESULT AppWindow::handle_message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         // トッププロセス表示トグル：フラグ反転 → 永続化 → 収集状態を即時反映 → 再描画。
         // update() の enabled=false 側が表示クリアと内部状態解放を行うため OFF にした瞬間に文字が消える。
         // renderer 側の残像状態も消去する。（トグルはデータ由来でない消失のため残像を出さない）
-        // ON にした場合はここで差分の基準を取り、次 tick から値が出る。
+        // ON にした場合はここで差分の基準を取り、CPU は次の TIMER_CPU、GPU は 5 回目の TIMER_CPU から値が出る。
         // セクション高さは変わらないため relayout_window() は不要
         case IDM_TOP_PROC:
             top_proc_ = !top_proc_;

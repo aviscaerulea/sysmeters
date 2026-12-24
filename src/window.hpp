@@ -59,7 +59,7 @@ private:
     static constexpr bool DEF_RESET_NOTIFY = true;
     // 5h リセット通知の鮮度ゲート（秒）。リセット時刻の通過からこの秒数を超えたものは通知しない。
     // 起動直後にキャッシュから復元した過去のリセット時刻での誤通知を防ぐ。
-    // 通常運転では 1 秒周期の判定が通過直後に捕まえるため、スリープ復帰等のタイマー停滞の余裕として 120 秒とする
+    // 通常運転では 1 秒以内の間隔で走る判定が通過直後に捕まえるため、スリープ復帰等のタイマー停滞の余裕として 120 秒とする
     static constexpr time_t RESET_NOTIFY_FRESH_SEC = 120;
     // 5h リセット通知の同一リセット判定の許容差（秒）。
     // Usage API の resets_at は応答ごとに秒未満が揺れ、秒へ切り捨てた five_h_resets_ts が 1 秒前後する。
@@ -152,7 +152,7 @@ private:
     void save_top_proc();         // レジストリにトッププロセス表示設定を書く
     bool load_reset_notify();  // レジストリから 5h リセット通知の有効/無効を読む（未設定時は true）
     void save_reset_notify();  // レジストリに 5h リセット通知の有効/無効を書く
-    // 5h リセット時刻の通過をアカウント別に判定し、条件を満たせば通知する（WM_TIMER 1 秒周期で呼ぶ）
+    // 5h リセット時刻の通過をアカウント別に判定し、条件を満たせば通知する（優先度制御とアニメーションを除く WM_TIMER のたびと、取得結果の反映前に呼ぶ）
     void check_claude_reset_notify();
     // 現在の描画スケールを反映した物理クライアント幅（ceil(win_width × scale)）
     int  client_width() const;
