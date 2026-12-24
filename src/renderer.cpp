@@ -1081,7 +1081,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     // pct:              現在使用率（0〜100%）
     // reset:            リセット時刻文字列。avail=false のとき nullptr 可。
     //                    空文字列は「アクティブなウィンドウが無い」を意味し、未取得と同じ
-    //                    プレースホルダ "--:--" を描く（5h リセット通過後・次回取得前の表示に使う）
+    //                    プレースホルダ "--:--" を描く（リセット通過後・次回取得前の表示に使う）
     // avail:            データ取得済みなら true（false のときグレー表示）
     // expected_pct:     均等消費ペースの理想位置（%）。0 のとき計算不可
     // tick_count:       バーの分割数。等分位置に縦線を tick_count - 1 本引く。（0 のとき縦線なし）
@@ -1298,20 +1298,27 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     float five_h_delta_start  = calc_delta_start_pct(m.five_h_history,  cfg.claude_delta_window_min);
     float seven_d_delta_start = calc_delta_start_pct(m.seven_d_history, cfg.claude_delta_window_7d_min);
 
-    // 5h ウィンドウ終了後（five_h_resets_ts が過去）の表示値
-    // 5h リセット通知はリセット時刻を通過した瞬間に発火するが、ClaudeMetrics の値は次回の
-    // Usage API 取得（間隔 usage_interval_sec + API 遅延）まで旧ウィンドウのまま残る。
-    // その間に旧使用率を描くと通知と画面が食い違うため、描画だけ「終わったウィンドウは 0%、
-    // リセット時刻はプレースホルダ、ペース線なし」に置き換える。通知設定には依存しない。
+    // 1 ウィンドウ分の表示値を求める
+    // リセット時刻を通過すると 5h リセット通知が発火し、警告も終わったウィンドウの値を判定しなくなるが、
+    // ClaudeMetrics の値は次回の Usage API 取得（間隔 usage_interval_sec + API 遅延）まで
+    // 旧ウィンドウのまま残る。その間に旧使用率を描くと通知や警告と画面が食い違うため、描画だけ
+    // 「終わったウィンドウは 0%、リセット時刻はプレースホルダ、ペース線なし」に置き換える。
+    // 通知設定には依存しない。
     // 実値（five_h_pct）は通知本文の「直前 N%」が参照するため書き換えない。
     // API が旧ウィンドウを返し続けても同じ規則で 0% になるため、表示がちらつかない。
     // nudge（collector_claude.cpp）も rts <= now を「ウィンドウ終了」と扱っており解釈を揃える。
     // 濃色オーバーレイは pct(0) > delta_start が偽になり自然に消える
-    const bool five_h_ended = m.five_h_resets_ts > 0 && m.five_h_resets_ts <= time(nullptr);
-    const float five_h_disp_pct = five_h_ended ? 0.f : m.five_h_pct;
-    const wchar_t* five_h_disp_reset = five_h_ended ? L"" : m.five_h_reset;
-    const float five_h_disp_expected = five_h_ended ? 0.f
-                                     : claude_expected_pct(m.five_h_resets_ts, CLAUDE_WIN_5H_SECS);
+    struct WindowDisplay {
+        float          pct;
+        const wchar_t* reset;
+        float          expected_pct;
+    };
+    auto window_display = [](float pct, const wchar_t* reset, time_t resets_ts, double window_secs) -> WindowDisplay {
+        if (resets_ts > 0 && resets_ts <= time(nullptr)) return {0.f, L"", 0.f};
+        return {pct, reset, claude_expected_pct(resets_ts, window_secs)};
+    };
+    const WindowDisplay five_h  = window_display(m.five_h_pct,  m.five_h_reset,  m.five_h_resets_ts,  CLAUDE_WIN_5H_SECS);
+    const WindowDisplay seven_d = window_display(m.seven_d_pct, m.seven_d_reset, m.seven_d_resets_ts, CLAUDE_WIN_7D_SECS);
 
     // 5h 残ターン数：7d リセットまでに実行できる 5h ウィンドウ数。（進行中の現ターンを含む）
     // 現ターンの終端は、5h ウィンドウがアクティブ（five_h_resets_ts が未来）ならそのリセット時刻、
@@ -1351,11 +1358,11 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
             turns_left = static_cast<int>(std::clamp(turns, 0.0, static_cast<double>(TURNS_MAX)));
         }
     }
-    draw_bar(L"5h", five_h_disp_pct, five_h_disp_reset, m.five_h_avail,
-             five_h_disp_expected, 5, cfg.warn_claude_5h_pct,
+    draw_bar(L"5h", five_h.pct, five_h.reset, m.five_h_avail,
+             five_h.expected_pct, 5, cfg.warn_claude_5h_pct,
              five_h_delta_start, 0.0, turns_left);
-    draw_bar(L"7d", m.seven_d_pct, m.seven_d_reset, m.seven_d_avail,
-             claude_expected_pct(m.seven_d_resets_ts, CLAUDE_WIN_7D_SECS), 7, cfg.warn_claude_7d_pct,
+    draw_bar(L"7d", seven_d.pct, seven_d.reset, m.seven_d_avail,
+             seven_d.expected_pct, 7, cfg.warn_claude_7d_pct,
              seven_d_delta_start, CLAUDE_WIN_7D_SECS);
     // モデルスコープ（Fable 等）7d 専用ミニバー
     // 7d バー下端に隙間なく密着する塗り矩形のみ（縦幅は cfg.claude_scoped_bar_px、0 = 非表示）。
