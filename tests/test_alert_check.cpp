@@ -171,6 +171,104 @@ TEST_CASE("AlertManager::check: リセット通過で発火状態を解除し新
     CHECK((r3 & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
 }
 
+TEST_CASE("AlertManager::check: リセット通過を判定する前に新ウィンドウへ替わっても 5h/7d は再発火する") {
+    const uint32_t mask = bit(AlertManager::CLAUDE_MAIN_5H) | bit(AlertManager::CLAUDE_MAIN_7D)
+                        | bit(AlertManager::CLAUDE_SUB_5H)  | bit(AlertManager::CLAUDE_SUB_7D);
+    for (bool via_null : {false, true}) {
+        CAPTURE(via_null);
+        AlertManager mgr;
+        AppConfig cfg;
+        AllMetrics m;
+        fill_cpu_history(m, 0.f);
+        const time_t now = time(nullptr);
+        auto set_all = [&](float pct, time_t ts5, time_t ts7) {
+            for (ClaudeMetrics* c : {&m.claude_main, &m.claude_sub}) {
+                c->account_enabled   = true;
+                c->avail             = true;
+                c->five_h_pct        = pct;
+                c->seven_d_pct       = pct;
+                c->five_h_resets_ts  = ts5;
+                c->seven_d_resets_ts = ts7;
+            }
+        };
+        set_all(100.f, now + 9000, now + 300000);
+        CHECK((mgr.check(m, cfg, true) & mask) == mask);
+
+        if (via_null) {
+            set_all(0.f, -1, -1);  // resets_at が null の応答
+            CHECK((mgr.check(m, cfg, true) & mask) == 0);
+        }
+
+        set_all(50.f, now + 17800, now + 604600);  // 新ウィンドウの開始直後（ペース約 1% 以下）
+        CHECK((mgr.check(m, cfg, true) & mask) == mask);
+        CHECK((mgr.check(m, cfg, true) & mask) == 0);
+    }
+}
+
+TEST_CASE("AlertManager::check: リセット通過の直後にリセット時刻が揺れた旧値が届いても再発火しない") {
+    AlertManager mgr;
+    AppConfig cfg;
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    const time_t now = time(nullptr);
+    m.claude_main.account_enabled  = true;
+    m.claude_main.avail            = true;
+    m.claude_main.five_h_pct       = 100.f;
+    m.claude_main.five_h_resets_ts = now + 30;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
+
+    m.claude_main.five_h_resets_ts = now - 1;  // リセット通過
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+
+    // 許容差以内で未来へ戻った旧ウィンドウの値。実際の揺れは 1 秒だが、実行中に時刻が進んでも通過済みにならない幅を取る
+    m.claude_main.five_h_resets_ts = now + 20;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+}
+
+TEST_CASE("AlertManager::check: 値が一時的に欠けても同じウィンドウでは再発火しない") {
+    AlertManager mgr;
+    AppConfig cfg;
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    const time_t resets = time(nullptr) + 9000;
+    m.claude_main.account_enabled  = true;
+    m.claude_main.avail            = true;
+    m.claude_main.five_h_pct       = 100.f;
+    m.claude_main.five_h_resets_ts = resets;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
+
+    m.claude_main.avail = false;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+    m.claude_main.avail = true;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+
+    m.claude_main.five_h_pct       = 0.f;
+    m.claude_main.five_h_resets_ts = -1;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+    m.claude_main.five_h_pct       = 100.f;
+    m.claude_main.five_h_resets_ts = resets + 1;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+}
+
+TEST_CASE("AlertManager::check: リセット時刻が同じまま使用率が下がれば解除し再上昇で再発火する") {
+    // リセット権を使うと、リセット時刻が変わらないまま使用率が下がる
+    AlertManager mgr;
+    AppConfig cfg;          // reset_claude_5h_pct = 0（既定）
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    m.claude_main.account_enabled  = true;
+    m.claude_main.avail            = true;
+    m.claude_main.five_h_pct       = 100.f;
+    m.claude_main.five_h_resets_ts = time(nullptr) + 9000;  // ペース約 50%
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
+
+    m.claude_main.five_h_pct = 0.f;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) == 0);
+
+    m.claude_main.five_h_pct = 100.f;
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::CLAUDE_MAIN_5H)) != 0);
+}
+
 TEST_CASE("AlertManager::check: Claude Sub の発火は Main と独立") {
     // Sub だけ閾値超過、Main は閾値未満。Sub のビットだけ立ち Main は立たないことを確認する。
     AlertManager mgr;

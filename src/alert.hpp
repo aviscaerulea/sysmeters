@@ -59,6 +59,9 @@ public:
 
 private:
     bool           fired_[COUNT_] = {};     // true = 発火済み（リセット閾値未達まで再発火しない）
+    // 最後に判定した Claude 5h/7d ウィンドウのリセット時刻（0 = 未判定。ほかの項目では使わない）。
+    // 別のウィンドウに替わったことを検知し、fired_ を解除するために使う
+    time_t         judged_resets_ts_[COUNT_] = {};
     wchar_t        wav_path_[MAX_PATH] = {};   // 警告音 alert.wav の絶対パス
     bool           wav_avail_    = false;
     // 5h リセット通知の通知音 agent_reset.wav の絶対パスと存在フラグ。

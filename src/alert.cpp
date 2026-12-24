@@ -19,6 +19,12 @@ static constexpr int    TONE_FREQ_HZ         = 19000;
 static constexpr int    TONE_AMPLITUDE       = 1000;
 static constexpr double PI                   = 3.14159265358979323846;
 
+// Claude 5h/7d の同一ウィンドウ判定の許容差（秒）
+// Usage API の resets_at は応答ごとに秒未満が揺れ、秒へ切り捨てた値が 1 秒前後する。
+// この秒数以内の差は同じウィンドウとみなし、揺れによる二重警告を防ぐ。
+// window 側の 5h リセット通知（RESET_NOTIFY_SAME_TS_TOLERANCE_SEC）と同値
+static constexpr time_t CLAUDE_SAME_WINDOW_TOLERANCE_SEC = 60;
+
 // 再生中断フラグ
 // AlertManager の delete 後も残存スレッドが安全に参照できるよう、
 // メンバではなくプロセス生存期間の static 記憶域に置く。
@@ -477,32 +483,36 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
     // Claude 5h/7d の判定値：理想ペース超過率を基本とし、使用率 100% 到達時は警告閾値まで引き上げる。
     // 描画側の赤判定（100% 到達、または超過率が閾値以上）と発火条件を一致させるため。
     // ウィンドウ終盤は理想ペースが高く超過率だけでは閾値に届かないが、使い切りは最も知りたい事象だ。
-    // 100% の間は判定値が閾値以上に張り付くため、新ウィンドウで使用率が下がるまで再発火しない。
-    // 理想ペースが 100% になるのはリセット時刻の通過後だけで、手元の使用率は終わったウィンドウの値だ。
-    // 使用率 0% とみなして判定し、発火済みの状態を解除する（解除しないと、新ウィンドウの値が
-    // 最初から閾値以上のときに発火しない）
+    // 100% の間は判定値が閾値以上に張り付くため、使用率が下がるか、別のウィンドウに替わるまで再発火しない。
     // 黄（ペース超過のみ）では発火しない。
-    auto claude_pace_value = [](float pct, float expected, float warn) {
-        if (expected >= 100.f) return -expected;
-        float over = pct - expected;
-        return (pct >= 100.f) ? std::max(over, warn) : over;
+    auto check_claude_window = [&](Id id, float pct, time_t resets_ts, double window_secs,
+                                   float warn, float reset) {
+        // 均等消費ペースは描画側と同じ claude_expected_pct で現在時刻基準に算出し、
+        // 警告音と画面の警告色の判定を一致させる。
+        // 0 のとき（リセット時刻未取得＝タイミング不明）は超過率を計算できないため判定しない。
+        // 100 になるのはリセット時刻の通過後だけで、手元の使用率は終わったウィンドウの値のため判定しない
+        const float expected = claude_expected_pct(resets_ts, window_secs);
+        if (expected <= 0.f || expected >= 100.f) return;
+
+        // 発火済みの状態は、通過した時点でなく別のウィンドウの値を見た時点で解除する。
+        // 通過した時点で解除すると、通過を判定する前に値が置き換わったときに解除が漏れ、
+        // 通過の直後にリセット時刻が 1 秒先へ揺れた旧値が届いたときに再発火する
+        const time_t diff = resets_ts - judged_resets_ts_[id];
+        if (diff < -CLAUDE_SAME_WINDOW_TOLERANCE_SEC || diff > CLAUDE_SAME_WINDOW_TOLERANCE_SEC) {
+            judged_resets_ts_[id] = resets_ts;
+            fired_[id] = false;
+        }
+
+        const float over = pct - expected;
+        check_item(id, (pct >= 100.f) ? std::max(over, warn) : over, warn, reset);
     };
 
     // Claude Main：閾値は両アカウント共通（cfg.warn_claude_*）
     if (m.claude_main.account_enabled && m.claude_main.avail) {
-        // 均等消費ペースは描画側と同じ claude_expected_pct で現在時刻基準に算出し、
-        // 警告音と画面の警告色の判定を一致させる。
-        // 0 のとき（リセット時刻未取得＝タイミング不明）は超過率を計算できないため判定しない
-        float exp5 = claude_expected_pct(m.claude_main.five_h_resets_ts, CLAUDE_WIN_5H_SECS);
-        float exp7 = claude_expected_pct(m.claude_main.seven_d_resets_ts, CLAUDE_WIN_7D_SECS);
-        if (exp5 > 0.f)
-            check_item(CLAUDE_MAIN_5H,
-                       claude_pace_value(m.claude_main.five_h_pct, exp5, cfg.warn_claude_5h_pct),
-                       cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
-        if (exp7 > 0.f)
-            check_item(CLAUDE_MAIN_7D,
-                       claude_pace_value(m.claude_main.seven_d_pct, exp7, cfg.warn_claude_7d_pct),
-                       cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
+        check_claude_window(CLAUDE_MAIN_5H, m.claude_main.five_h_pct, m.claude_main.five_h_resets_ts,
+                            CLAUDE_WIN_5H_SECS, cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
+        check_claude_window(CLAUDE_MAIN_7D, m.claude_main.seven_d_pct, m.claude_main.seven_d_resets_ts,
+                            CLAUDE_WIN_7D_SECS, cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
         // extra_enabled が無効になっても fired_[CLAUDE_MAIN_OVER] は保持される（check_once はリセットなし）
         if (m.claude_main.extra_enabled)
             check_once(CLAUDE_MAIN_OVER, m.claude_main.extra_used_dollars, cfg.warn_claude_over);
@@ -513,16 +523,10 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
     }
     // Claude Sub：account_enabled で TOML サブ機能 ON 時のみ判定
     if (m.claude_sub.account_enabled && m.claude_sub.avail) {
-        float exp5 = claude_expected_pct(m.claude_sub.five_h_resets_ts, CLAUDE_WIN_5H_SECS);
-        float exp7 = claude_expected_pct(m.claude_sub.seven_d_resets_ts, CLAUDE_WIN_7D_SECS);
-        if (exp5 > 0.f)
-            check_item(CLAUDE_SUB_5H,
-                       claude_pace_value(m.claude_sub.five_h_pct, exp5, cfg.warn_claude_5h_pct),
-                       cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
-        if (exp7 > 0.f)
-            check_item(CLAUDE_SUB_7D,
-                       claude_pace_value(m.claude_sub.seven_d_pct, exp7, cfg.warn_claude_7d_pct),
-                       cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
+        check_claude_window(CLAUDE_SUB_5H, m.claude_sub.five_h_pct, m.claude_sub.five_h_resets_ts,
+                            CLAUDE_WIN_5H_SECS, cfg.warn_claude_5h_pct, cfg.reset_claude_5h_pct);
+        check_claude_window(CLAUDE_SUB_7D, m.claude_sub.seven_d_pct, m.claude_sub.seven_d_resets_ts,
+                            CLAUDE_WIN_7D_SECS, cfg.warn_claude_7d_pct, cfg.reset_claude_7d_pct);
         if (m.claude_sub.extra_enabled)
             check_once(CLAUDE_SUB_OVER, m.claude_sub.extra_used_dollars, cfg.warn_claude_over);
         // 上位モデル専用 7d 枠の 100% 到達警告（Main と同一条件）
