@@ -113,7 +113,7 @@ struct TopProcCollector::Impl {
     PDH_HCOUNTER      gpu_counter = nullptr;
     std::vector<BYTE> gpu_buf;      // PdhGetFormattedCounterArrayW の出力（tick 間で再利用）
     int  gpu_tick   = 0;            // TIMER_CPU tick カウンタ（GPU_TICK_DIV で 1 周）
-    bool gpu_primed = false;        // 2 サンプル目に到達したか（レート型カウンタの初回無効値対策）
+    bool gpu_primed = false;        // 差分の基準になる 1 サンプル目を取得済みか（レート型カウンタの初回無効値対策）
 
     // 直前に選出したトッププロセス名。（空 = 直前選出なし。表示閾値による非表示中も選出は続く）
     // 四捨五入した整数 % が同値の候補が並ぶ間は直前の選出を優先し、同率トップで
