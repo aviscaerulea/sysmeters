@@ -19,7 +19,7 @@ struct OsMetrics {
 struct CpuMetrics {
     RingBuffer<float, 60> total_history;  // 全体使用率履歴（%）
     float total_pct  = 0.f;
-    int   core_count = 0;               // 論理コア数（collector init 時に設定）
+    int   core_count = 0;               // 論理コア数（CpuCollector::update() の初回に設定）
     std::vector<float> core_pct;        // 論理コア別使用率（%）、core_count 要素
     float temp_celsius = 0.f;           // CPU 温度
     bool  temp_avail   = false;         // PawnIO 温度取得成功フラグ
