@@ -710,10 +710,16 @@ float Renderer::draw_gpu(const GpuMetrics& m, const AppConfig& cfg, float y) {
                           tp_residual ? TOPPROC_RESIDUAL_ALPHA : TOPPROC_ALPHA);
     }
 
-    // 温度（右寄せ、3 段階色）
+    // 温度（右寄せ、3 段階色。取得不可時は "--℃"）
     wchar_t tbuf[16];
-    swprintf_s(tbuf, L"%3.0f\u2103", m.temp_celsius);
-    set_brush_color(brush_text_, temp_color(m.temp_celsius, cfg.warn_temp_caution, cfg.warn_temp_critical), 0.9f);
+    if (m.temp_avail) {
+        swprintf_s(tbuf, L"%3.0f\u2103", m.temp_celsius);
+        set_brush_color(brush_text_, temp_color(m.temp_celsius, cfg.warn_temp_caution, cfg.warn_temp_critical), 0.9f);
+    }
+    else {
+        swprintf_s(tbuf, L"--\u2103");
+        set_brush_color(brush_text_, COL_TEMP_UNAVAIL, 0.9f);
+    }
     draw_text_aligned(tbuf, font_large_, ol, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
 
     return y0 + section_h_gpu(true);

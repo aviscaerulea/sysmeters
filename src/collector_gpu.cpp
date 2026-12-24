@@ -150,7 +150,9 @@ void GpuCollector::update_gpu(GpuMetrics& gpu) {
 
         unsigned int temp = 0;
         ret = impl_->fn_get_temp(impl_->device, NVML_TEMPERATURE_GPU, &temp);
-        if (ret == NVML_SUCCESS) {
+        // 失敗時は古い温度の表示凍結と、凍結値での警告判定を防ぐため温度だけを取得不可にする
+        gpu.temp_avail = (ret == NVML_SUCCESS);
+        if (gpu.temp_avail) {
             gpu.temp_celsius = static_cast<float>(temp);
         }
         else if (is_device_lost(ret)) {

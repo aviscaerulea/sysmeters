@@ -43,6 +43,7 @@ struct GpuMetrics {
     RingBuffer<float, 60> usage_history; // 使用率履歴（%）
     float usage_pct    = 0.f;
     float temp_celsius = 0.f;
+    bool  temp_avail   = false;         // 直近の更新で温度を取得できたか（温度未対応の GPU では常に false）
     bool  avail        = false;         // NVML ロード成功フラグ
     char  name[48]     = {};            // GPU 名（NVML 取得）
 

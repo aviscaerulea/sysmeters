@@ -468,7 +468,7 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
     }
     if (m.cpu.temp_avail)
         check_item(TEMP_CPU, m.cpu.temp_celsius, cfg.warn_temp_critical, cfg.reset_temp);
-    if (m.gpu.avail)
+    if (m.gpu.avail && m.gpu.temp_avail)
         check_item(TEMP_GPU, m.gpu.temp_celsius, cfg.warn_temp_critical, cfg.reset_temp);
     {
         float uptime_days = static_cast<float>(m.os.uptime_ms) / (1000.f * 86400.f);

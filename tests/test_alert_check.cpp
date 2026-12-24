@@ -93,9 +93,26 @@ TEST_CASE("AlertManager::check: GPU 不可なら GPU 系項目は発火しない
     m.gpu.avail = false;
     for (int i = 0; i < 10; ++i) m.gpu.usage_history.push(99.f);
     m.gpu.temp_celsius = 200.f;
+    m.gpu.temp_avail   = true;
     uint32_t r = mgr.check(m, cfg, true);
     CHECK((r & bit(AlertManager::GPU))      == 0);
     CHECK((r & bit(AlertManager::TEMP_GPU)) == 0);
+}
+
+TEST_CASE("AlertManager::check: GPU 温度を取得できない間は温度警告を発火しない") {
+    AlertManager mgr;
+    AppConfig cfg;
+    AllMetrics m;
+    fill_cpu_history(m, 0.f);
+    m.gpu.avail        = true;
+    m.gpu.temp_celsius = 200.f;
+    m.gpu.temp_avail   = false;
+    uint32_t r1 = mgr.check(m, cfg, true);
+    CHECK((r1 & bit(AlertManager::TEMP_GPU)) == 0);
+
+    m.gpu.temp_avail = true;
+    uint32_t r2 = mgr.check(m, cfg, true);
+    CHECK((r2 & bit(AlertManager::TEMP_GPU)) != 0);
 }
 
 TEST_CASE("AlertManager::check: Claude Main リセット時刻未取得のとき判定をスキップ") {
