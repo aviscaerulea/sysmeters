@@ -167,7 +167,11 @@ static std::string http_get(const std::wstring& host, const std::wstring& path,
                     body.clear();
                     break;
                 }
-                if (!WinHttpQueryDataAvailable(req, &size)) break;
+                if (!WinHttpQueryDataAvailable(req, &size)) {
+                    log_error("claude response read failed (err=%lu)", GetLastError());
+                    body.clear();
+                    break;
+                }
                 if (size == 0) break;
                 if (body.size() + size > MAX_RESP_BYTES) {
                     log_error("claude response too large");
@@ -176,7 +180,11 @@ static std::string http_get(const std::wstring& host, const std::wstring& path,
                 }
                 std::string chunk(size, '\0');
                 DWORD read = 0;
-                if (!WinHttpReadData(req, chunk.data(), size, &read)) break;
+                if (!WinHttpReadData(req, chunk.data(), size, &read)) {
+                    log_error("claude response read failed (err=%lu)", GetLastError());
+                    body.clear();
+                    break;
+                }
                 body.append(chunk, 0, read);
             } while (size > 0);
         }
