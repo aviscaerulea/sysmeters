@@ -949,10 +949,10 @@ bool ClaudeCollector::poll_statusline() {
     std::error_code ec;
     fs::file_time_type mtime = fs::last_write_time(cache_push_path_, ec);
     if (ec || mtime == push_mtime_) return false;
-    push_mtime_ = mtime;
-
     const json j = read_cache_raw(cache_push_path_);
     if (!j.is_object()) return false;
+    // 読めたときだけ記録する。先に記録すると、読み取りに失敗した更新を二度と取り込まない
+    push_mtime_ = mtime;
     const std::string session = json_str(j, "session_id");
     const double ts = json_num(j, "_ts", 0.0);
     if (session.empty() || ts <= 0.0) return false;
