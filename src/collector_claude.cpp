@@ -395,6 +395,8 @@ static void apply_usage_json(const json& usage_j, ClaudeMetrics& result) {
         result.five_h_resets_ts  = parse_iso8601_utc(fh_resets_at);
         result.seven_d_resets_ts = parse_iso8601_utc(sd_resets_at);
         result.avail = true;
+        result.five_h_avail  = true;
+        result.seven_d_avail = true;
 
         const double fetched_ts = json_num(usage_j, "_ts", 0.0);
         result.usage_ts = fetched_ts;
@@ -943,12 +945,14 @@ bool ClaudeCollector::overlay_push(ClaudeMetrics& m) const {
         m.five_h_resets_ts = push_.five_h.resets_ts;
         format_reset_ts(push_.five_h.resets_ts, false, m.five_h_reset, _countof(m.five_h_reset));
         applied_ts = max(applied_ts, push_.five_h.ts);
+        m.five_h_avail     = true;
     }
     if (use_seven) {
         m.seven_d_pct       = push_.seven_d.pct;
         m.seven_d_resets_ts = push_.seven_d.resets_ts;
         format_reset_ts(push_.seven_d.resets_ts, true, m.seven_d_reset, _countof(m.seven_d_reset));
         applied_ts = max(applied_ts, push_.seven_d.ts);
+        m.seven_d_avail     = true;
     }
     m.usage_ts = applied_ts;
     format_fetched_at(static_cast<time_t>(m.usage_ts), m.fetched_at);
@@ -1356,7 +1360,7 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
     out.seven_d_history = std::move(hist7_keep);
 
     // 5h/7d 履歴に現在値を追加し、保持期間外を破棄する
-    // データ未取得（avail=false）時は履歴の信頼性が無いため push しない。
+    // データ未取得のウィンドウは履歴の信頼性が無いため push しない（5h と 7d で別々に判定する）。
     // 保持期間は (delta_window + 1) × 60 秒（N 分前のサンプル参照に必要な分 + バッファ 1 分）。
     // 7d ウィンドウのリセットで履歴はクリアしない。旧ウィンドウの高 pct サンプルが残っても、
     // 描画側の「増加分のみ描画」条件が影響を打ち消す。
@@ -1378,8 +1382,8 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
             std::erase_if(hist, [cutoff](const ClaudeHistorySample& s) { return s.ts < cutoff; });
             return true;
         };
-        bool pushed5 = push_and_trim(out.five_h_history,  out.five_h_pct,  delta_window_min);
-        bool pushed7 = push_and_trim(out.seven_d_history, out.seven_d_pct, delta_window_7d_min);
+        bool pushed5 = out.five_h_avail  && push_and_trim(out.five_h_history,  out.five_h_pct,  delta_window_min);
+        bool pushed7 = out.seven_d_avail && push_and_trim(out.seven_d_history, out.seven_d_pct, delta_window_7d_min);
         // 7d 保持上限は (delta_window_7d_min + 1) 分 ≒ 12h、サンプル間隔の下限 30 秒で高々 1,500
         // サンプル前後・百 KB 未満のため、push のたびに書いても実害がない
         if (pushed5 || pushed7)

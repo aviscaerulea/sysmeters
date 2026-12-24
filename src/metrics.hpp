@@ -157,6 +157,10 @@ struct ClaudeMetrics {
     char  plan_label[16]    = {};       // "Max5", "Pro" 等
     int   session_count = 0;
     bool  avail         = false;
+    // ウィンドウ別の取得済みフラグ。statusline 連携は片方だけ届くことがあり、avail だけでは
+    // 未取得の側を 0% の実値として扱ってしまうため分ける
+    bool  five_h_avail  = false;
+    bool  seven_d_avail = false;
     bool  fetch_error   = false;      // Usage API 取得失敗フラグ（Err 表示用）
     // OAuth トークン未取得フラグ（credentials.json 不在・パース失敗・accessToken 空）。
     // ログアウト状態を示し、立っている間は fetch_error に依らず Logout を表示する

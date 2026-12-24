@@ -1337,10 +1337,10 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
             turns_left = static_cast<int>(std::clamp(turns, 0.0, static_cast<double>(TURNS_MAX)));
         }
     }
-    draw_bar(L"5h", five_h_disp_pct, five_h_disp_reset, m.avail,
+    draw_bar(L"5h", five_h_disp_pct, five_h_disp_reset, m.five_h_avail,
              five_h_disp_expected, 5, cfg.warn_claude_5h_pct,
              five_h_delta_start, 0.0, turns_left);
-    draw_bar(L"7d", m.seven_d_pct, m.seven_d_reset, m.avail,
+    draw_bar(L"7d", m.seven_d_pct, m.seven_d_reset, m.seven_d_avail,
              claude_expected_pct(m.seven_d_resets_ts, CLAUDE_WIN_7D_SECS), 7, cfg.warn_claude_7d_pct,
              seven_d_delta_start, CLAUDE_WIN_7D_SECS);
     // モデルスコープ（Fable 等）7d 専用ミニバー
