@@ -37,15 +37,21 @@ std::string ClaudeCollector::get_token() {
     catch (...) { return {}; }
 }
 
-// UNIX タイムスタンプを取得する
+// UNIX タイムスタンプ（秒、小数部はミリ秒精度）を取得する
+// 同じ秒に届いた API 値と statusline 連携値の新旧を比べるため、小数部を残す
 static double now_ts() {
     return static_cast<double>(
-        std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count());
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count()) / 1000.0;
 }
 
 // API 失敗時のネガティブキャッシュ有効期間（秒）
 static constexpr double NEGATIVE_TTL = 60.0;
+
+// TTL 判定の許容幅（秒）。TTL は 60 秒周期のタイマーで判定するため、タイマーが数十 ms 早く
+// 届くと経過が TTL に届かず、取得が 1 周期遅れる。設定は 1 秒単位なので、0.5 秒なら
+// 設定値の解釈（60 秒単位への切り上げ）を変えずに揺れだけを吸収できる
+static constexpr double TTL_TIMER_JITTER_SEC = 0.5;
 
 // fetch スレッドのハング判定閾値（ms）。TIMER_CLAUDE の 60 秒周期を 1.5 周期分としてマージンを取る。
 // 通常時の do_fetch 所要は数秒以内で終わる。
@@ -90,7 +96,7 @@ static json read_cache(const fs::path& path, double ttl) {
         double effective_ttl = j.contains("error") ? NEGATIVE_TTL : ttl;
         // 経過が負なのは時計の巻き戻りで、いつまで有効か判断できないため期限切れとして扱う
         const double age = now_ts() - ts;
-        if (age >= 0.0 && age < effective_ttl) return j;
+        if (age >= 0.0 && age < effective_ttl - TTL_TIMER_JITTER_SEC) return j;
     }
     catch (...) {}
     return nullptr;
@@ -383,9 +389,9 @@ static void apply_usage_json(const json& usage_j, ClaudeMetrics& result) {
         result.seven_d_resets_ts = parse_iso8601_utc(sd_resets_at);
         result.avail = true;
 
-        time_t fetched_ts = static_cast<time_t>(json_num(usage_j, "_ts", 0.0));
+        const double fetched_ts = json_num(usage_j, "_ts", 0.0);
         result.usage_ts = fetched_ts;
-        format_fetched_at(fetched_ts, result.fetched_at);
+        format_fetched_at(static_cast<time_t>(fetched_ts), result.fetched_at);
 
         // 超過料金情報（extra_usage）
         // 呼び出し元は前回値を引き継いだ result を渡すため、判定前に必ず未提供既定値へ
@@ -903,7 +909,7 @@ static bool take_changed_window(const json& push, const char* key, double ts, bo
 
 // 表示中のデータより新しい連携値をウィンドウ単位で m へ反映
 bool ClaudeCollector::overlay_push(ClaudeMetrics& m) const {
-    const double base_ts = static_cast<double>(m.usage_ts);
+    const double base_ts = m.usage_ts;
     const time_t now = static_cast<time_t>(now_ts());
     auto usable = [&](const ClaudePushWindow& w) { return w.ts > base_ts && w.resets_ts > now; };
     const bool use_five  = usable(push_.five_h);
@@ -923,8 +929,8 @@ bool ClaudeCollector::overlay_push(ClaudeMetrics& m) const {
         format_reset_ts(push_.seven_d.resets_ts, true, m.seven_d_reset, _countof(m.seven_d_reset));
         applied_ts = max(applied_ts, push_.seven_d.ts);
     }
-    m.usage_ts = static_cast<time_t>(applied_ts);
-    format_fetched_at(m.usage_ts, m.fetched_at);
+    m.usage_ts = applied_ts;
+    format_fetched_at(static_cast<time_t>(m.usage_ts), m.fetched_at);
     m.avail = true;
     return true;
 }
