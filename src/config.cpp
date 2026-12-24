@@ -315,7 +315,7 @@ AppConfig load_config(const std::string& path) {
 
     // 警告音の平均サンプル数のサニティチェック（1〜60）
     // 上限は履歴 RingBuffer の容量、下限は 1（瞬間値判定）。
-    // 0 以下だと average() が 0 を返し、当該項目の警告音が二度と鳴らなくなるため許容しない。
+    // 0 だと average() が 0 を返し、当該項目の警告音が二度と鳴らなくなるため許容しない。
     cfg.alert_avg_samples     = std::clamp(cfg.alert_avg_samples,     1, 60);
     cfg.alert_avg_samples_mem = std::clamp(cfg.alert_avg_samples_mem, 1, 60);
 
