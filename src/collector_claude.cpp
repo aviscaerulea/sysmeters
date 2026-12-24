@@ -1396,7 +1396,8 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
 // 中断要求のみ。スレッドの完了は待たない
 // 複数コレクタ（main/sub）を並行停止するため、フラグ立てと join 待ちを分離してある。
 // 呼び出し側は両方の request_shutdown() を先に呼んでから wait_shutdown() を順に呼ぶことで、
-// 順次 shutdown() の 15 秒待ちが直列に積み上がるのを避ける
+// 中断を並行に進め、通常の停止待ちを短くする。中断フラグに応答しないハング時は
+// 待ちが直列化し、合計で最大 15 秒 × 2 かかる
 void ClaudeCollector::request_shutdown() {
     notify_wnd_.store(nullptr);
 

@@ -592,7 +592,7 @@ void AppWindow::open_log_file() {
     wchar_t path[MAX_PATH];
     // パスが上限長を超えると swprintf_s は invalid parameter handler を起動してプロセスを落とす。
     // log_get_dir() は [log] dir の指定次第で 259 文字まで伸びるため、切り捨て検知型で連結し、
-    // 溢れた場合は切り捨てたパスを評価せずディレクトリを開く方へ倒す（logger.cpp:31-34 と同じ方針）
+    // 溢れた場合は切り捨てたパスを評価せずディレクトリを開く方へ倒す（logger.cpp の open_or_rotate と同じ方針）
     if (_snwprintf_s(path, _TRUNCATE, L"%s\\sysmeters_%04d%02d%02d.log",
                      log_get_dir(), st.wYear, st.wMonth, st.wDay) < 0) {
         ShellExecuteW(nullptr, L"open", log_get_dir(), nullptr, nullptr, SW_SHOW);
@@ -1084,8 +1084,8 @@ void AppWindow::destroy() {
     destroy_obj(col_net_);
     destroy_obj(col_topproc_);
     // Claude コレクタは 2 本を並行停止する。
-    // 順次 shutdown() を呼ぶと wait の 15 秒 * 2 が直列化するため、
-    // 先に両方の request_shutdown を立ててから個別の停止待ちへ進む。
+    // 先に両方の request_shutdown を立ててから個別の停止待ちへ進み、中断を並行に進めて通常の待ちを短くする。
+    // 中断フラグに応答しないハング時は待ちが直列化し、合計で最大 15 秒 × 2 かかる。
     // Claude / IP は停止待ちがタイムアウトした場合、残存取得スレッドが解放済みメンバへ
     // 触れる use-after-free を避けるため delete せず意図的にリークさせる。
     // （プロセス終了直前のため実害はない）
