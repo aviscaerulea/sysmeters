@@ -664,9 +664,13 @@ void ClaudeCollector::do_fetch() {
     uint32_t my_gen = fetch_gen_.load();
 
     // 前回 nudge プロセスの終了コードをフェッチ周期のポーリングとして回収する。
-    // 世代ガード：watchdog に放棄された旧スレッドが nudge 状態（nudge_proc_ 等）へ触れると、
-    // 新スレッドと排他なしで競合し二重 CloseHandle になり得るため、自世代のときのみ回収する
-    if (my_gen == fetch_gen_.load()) reap_nudge();
+    // 放棄された旧スレッドが nudge 状態に触れると二重 CloseHandle になり得るため、排他を取れた
+    // 自世代だけが回収する。待たずに try_to_lock とするのは、旧スレッドが排他を持ったまま
+    // 固まっても、新世代の取得（ハングからの自動復旧）を止めないため。次の周期で再試行する
+    {
+        std::unique_lock<std::mutex> lock(nudge_mutex_, std::try_to_lock);
+        if (lock.owns_lock() && my_gen == fetch_gen_.load()) reap_nudge();
+    }
 
     // 初回フェッチ時はネガティブキャッシュを削除して必ず API を叩く
     if (first_fetch_.load()) {
@@ -743,32 +747,35 @@ void ClaudeCollector::do_fetch() {
     // 確認できないが、誤発火コストは極小（デフォルト cmd は haiku への極小プロンプト 1 回）で、
     // 重複は claim_nudge が抑止する。401 認証切れ由来の ERR では claude.exe 起動がトークンを更新し
     // ERR 自体を治癒する副次効果もある。監視対象が未観測（-1）の間は根拠が無いため発火しない。
-    // 世代ガード：nudge 状態（監視対象・発火記録・nudge_proc_）は排他なしの単一スレッド前提の
-    // ため、watchdog に放棄された旧スレッドは触れない（reap_nudge のガードと同じ理由）
-    if (my_gen == fetch_gen_.load()) {
-        time_t now = static_cast<time_t>(now_ts());
-        time_t rts = result.five_h_resets_ts;   // -1 = アクティブウィンドウ無し（API null 応答）
-        if (rts > now) {
-            watched_5h_resets_ts_ = rts;
-            nudge_attempts_ = 0;   // 間隙が解消した＝再試行の必要が無くなった
-        }
-        else if (usage_j != nullptr && result.avail) {
-            if (nudge_enable_) {
-                // 終了したウィンドウの識別子が不明なケース（null 形式の間隙中に起動し、キャッシュにも
-                // resets_at が残っていない）は固定キー 1 で発火させる。間隙の存在自体は
-                // フェッチ成功データで確認できているため発火が正しく、重複は claim_nudge が抑止できる
-                time_t ended = (rts > 0) ? rts
-                             : (watched_5h_resets_ts_ > 0) ? watched_5h_resets_ts_ : 1;
-                if (ended <= now && claim_nudge(ended)) {
-                    run_nudge(false);
+    // nudge 状態に触れるのは、排他を取れた自世代のスレッドだけとする。取れなければこの回の判定を
+    // 飛ばす（理由は先頭の reap_nudge と同じ）
+    {
+        std::unique_lock<std::mutex> lock(nudge_mutex_, std::try_to_lock);
+        if (lock.owns_lock() && my_gen == fetch_gen_.load()) {
+            time_t now = static_cast<time_t>(now_ts());
+            time_t rts = result.five_h_resets_ts;   // -1 = アクティブウィンドウ無し（API null 応答）
+            if (rts > now) {
+                watched_5h_resets_ts_ = rts;
+                nudge_attempts_ = 0;   // 間隙が解消した＝再試行の必要が無くなった
+            }
+            else if (usage_j != nullptr && result.avail) {
+                if (nudge_enable_) {
+                    // 終了したウィンドウの識別子が不明なケース（null 形式の間隙中に起動し、キャッシュにも
+                    // resets_at が残っていない）は固定キー 1 で発火させる。間隙の存在自体は
+                    // フェッチ成功データで確認できているため発火が正しく、重複は claim_nudge が抑止できる
+                    time_t ended = (rts > 0) ? rts
+                                 : (watched_5h_resets_ts_ > 0) ? watched_5h_resets_ts_ : 1;
+                    if (ended <= now && claim_nudge(ended)) {
+                        run_nudge(false);
+                    }
                 }
             }
-        }
-        else if (usage_j == nullptr && nudge_enable_ && watched_5h_resets_ts_ > 0) {
-            // ERR 経路：監視対象の時計通過のみを根拠に推定発火する。キーに watched 値を記録する
-            // ため、ERR 復旧後の成功フェッチが同じ間隙を検知しても即座には再発火しない
-            if (watched_5h_resets_ts_ <= now && claim_nudge(watched_5h_resets_ts_)) {
-                run_nudge(true);
+            else if (usage_j == nullptr && nudge_enable_ && watched_5h_resets_ts_ > 0) {
+                // ERR 経路：監視対象の時計通過のみを根拠に推定発火する。キーに watched 値を記録する
+                // ため、ERR 復旧後の成功フェッチが同じ間隙を検知しても即座には再発火しない
+                if (watched_5h_resets_ts_ <= now && claim_nudge(watched_5h_resets_ts_)) {
+                    run_nudge(true);
+                }
             }
         }
     }

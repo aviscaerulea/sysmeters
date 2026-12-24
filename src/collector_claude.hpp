@@ -98,7 +98,7 @@ private:
     std::wstring       config_dir_;
     // 最後に観測したアクティブ 5h ウィンドウの resets_ts（-1 = 未観測）。
     // init 時のキャッシュ復元値でも種付けされ、リセット通過後の未消費間隙検知の基準になる。
-    // fetch スレッドと init（スレッド起動前）からのみ触るため排他は不要
+    // fetch スレッドは nudge_mutex_ を取って触る。init（スレッド起動前）は排他不要
     time_t             watched_5h_resets_ts_ = -1;
     // nudge 発火済みウィンドウの resets_ts（重複抑制キー）。
     // 値 1 は「終了ウィンドウの識別子が不明な間隙で発火済み」を示す番兵
@@ -112,9 +112,12 @@ private:
     uint64_t           last_nudge_tick_ = 0;
     // 直近 nudge で起動した claude.exe のプロセスハンドル（nullptr = 監視対象なし）。
     // 終了コードを次回フェッチ時にポーリング回収するため保持する。
-    // 現行世代の fetch スレッド専用（watchdog に放棄された旧スレッドは世代ガードで触れない）。
+    // fetch スレッドは nudge_mutex_ を取って触る。
     // 解放は fetch スレッドの終了確認後に wait_shutdown も行う
     HANDLE             nudge_proc_ = nullptr;
+    // nudge 状態（監視対象、発火記録、nudge_proc_）の排他。
+    // 世代の確認だけでは、処理の途中で放棄された旧スレッドと新世代の競合を防げないため必要
+    std::mutex         nudge_mutex_;
     std::atomic<bool>  fetching_   = false;
     // fetch スレッドの世代番号。update() が新スレッド起動または watchdog リセットを行うたびに
     // インクリメントする。do_fetch は起動時に自世代を捕獲し、「自世代のときのみキャッシュ保存と
