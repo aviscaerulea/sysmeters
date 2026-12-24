@@ -1320,7 +1320,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     // 切り上げの前に残り時間を分単位へ丸める。resets_at の秒未満の揺れで 5h の整数倍の境界上で
     // ceil が往復し、表示が取得のたびに 1 振れるのを防ぐため
     // 7d リセット通過後の未更新データでは 0。（次回フェッチで新ウィンドウの値に置き換わる）
-    // 未取得の間は非表示（-1）。取得済みなら残数の大小に依らず常に表示する
+    // 5h と 7d のどちらかが未取得の間は非表示（-1）。取得済みなら残数の大小に依らず常に表示する
     //
     // API 異常値対策：算出結果を [0, TURNS_MAX] にクランプしてから int へ落とす。
     // seven_d_resets_ts は API JSON の値をクランプなしで格納している。
@@ -1336,7 +1336,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     // 34 に切り詰めると、7d リセット直後の数時間だけ 1 少ない値を表示する
     static constexpr int TURNS_MAX = 35;  // 1（現ターン）+ ceil(168h / 5h) の理論上限
     int turns_left = -1;
-    if (m.avail && m.seven_d_resets_ts > 0) {
+    if (m.five_h_avail && m.seven_d_avail && m.seven_d_resets_ts > 0) {
         time_t now = time(nullptr);
         if (m.seven_d_resets_ts <= now) {
             turns_left = 0;
