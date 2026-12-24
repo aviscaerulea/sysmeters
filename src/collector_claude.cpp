@@ -578,8 +578,8 @@ void ClaudeCollector::reap_nudge() {
 
 // 5h リセット通過後の未消費間隙 nudge：claude.exe を環境変数で構成して起動する
 //
-// presumed = false はフェッチ成功データで間隙を確認した通常発火、true はフェッチ失敗（ERR）中に
-// 監視対象の時計通過だけを根拠とする推定発火を示す。動作は同一でログ文言のみ区別する。
+// presumed = false は取得済みの使用率データ（キャッシュを含む）で間隙を検知した通常発火、true は
+// フェッチ失敗（ERR）中に監視対象の時計通過だけを根拠とする推定発火を示す。動作は同一でログ文言のみ区別する。
 //
 // メイン（config_dir_ 空）は親プロセス環境から CLAUDE_CONFIG_DIR を除いた環境で起動する。
 // サブ（config_dir_ 非空）は親プロセス環境 + CLAUDE_CONFIG_DIR=<config_dir_> を加えた一時環境で
@@ -762,9 +762,11 @@ void ClaudeCollector::do_fetch() {
             }
             else if (usage_j != nullptr && result.avail) {
                 if (nudge_enable_) {
+                    // usage_j はキャッシュヒットの値でもよい。リセット前に取得した値で判定するため、
+                    // リセット直後に消費が始まっていても発火し得るが、ERR 経路と同じく低コストの誤発火として
+                    // 許容する。新規取得を待つと、発火が最大で取得間隔分（設定上限 3600 秒）遅れる。
                     // 終了したウィンドウの識別子が不明なケース（null 形式の間隙中に起動し、キャッシュにも
-                    // resets_at が残っていない）は固定キー 1 で発火させる。間隙の存在自体は
-                    // フェッチ成功データで確認できているため発火が正しく、重複は claim_nudge が抑止できる
+                    // resets_at が残っていない）は固定キー 1 で発火させる。重複は claim_nudge が抑止できる
                     time_t ended = (rts > 0) ? rts
                                  : (watched_5h_resets_ts_ > 0) ? watched_5h_resets_ts_ : 1;
                     if (ended <= now && claim_nudge(ended)) {
