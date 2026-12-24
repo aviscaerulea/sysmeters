@@ -845,7 +845,7 @@ bool AppWindow::is_fullscreen_app_running() {
 // 瞬間に見る five_h_pct はリセット直前の使用率である（キャッシュ由来の過去値は下記の鮮度条件で除く）。
 // 取得結果の反映（on_claude_done）の直前にも呼ぶ。通過の直後に新ウィンドウの値を反映すると、
 // 周期判定の前に旧リセット時刻が消え、通知を取りこぼすためだ。
-// これを reset_notify_min_pct と比較し、以下なら通知しない。
+// リセット直前の five_h_pct が reset_notify_min_pct 以下なら通知しない。
 // Usage API 取得失敗（Err）中も前回値が残るため時計比較だけで判定できる。
 // ただし起動時に復元した前回値のままの間は、値が古く直前の使用率とみなせないため対象にしない。
 // 判定済みの値と RESET_NOTIFY_SAME_TS_TOLERANCE_SEC 以内の差のリセット時刻は同一とみなし、
