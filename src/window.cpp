@@ -201,7 +201,6 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
     if (cfg_->priority_control_enable) {
         SetTimer(hwnd_, TIMER_PRIORITY,
                  static_cast<UINT>(cfg_->priority_check_interval_sec * 1000), nullptr);
-        update_process_priority();
     }
 
     // OS ラベル初期取得（以後 1 時間ごとに update_os_label で再取得）
@@ -247,6 +246,9 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
 
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
     UpdateWindow(hwnd_);
+
+    // 優先度の初回判定。表示前のウィンドウは完全隠蔽と判定され優先度が下がるため、表示後に行う
+    if (cfg_->priority_control_enable) update_process_priority();
 
     // GitHub の更新チェックを開始（設定有効時のみ、別スレッドで非同期実行）
     start_update_check();
