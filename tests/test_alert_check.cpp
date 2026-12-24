@@ -91,7 +91,8 @@ TEST_CASE("AlertManager::check: GPU 不可なら GPU 系項目は発火しない
     AllMetrics m;
     fill_cpu_history(m, 0.f);
     m.gpu.avail = false;
-    for (int i = 0; i < 10; ++i) m.gpu.usage_history.push(99.f);
+    // 件数不足による判定の省略と区別するため、alert_avg_samples のデフォルト（15）と同数を積む
+    for (int i = 0; i < 15; ++i) m.gpu.usage_history.push(99.f);
     m.gpu.temp_celsius = 200.f;
     m.gpu.temp_avail   = true;
     uint32_t r = mgr.check(m, cfg, true);
