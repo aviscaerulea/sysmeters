@@ -299,8 +299,9 @@ AppConfig load_config(const std::string& path) {
     cfg.reset_disk_gbh      = std::max(0.f, cfg.reset_disk_gbh);
     cfg.reset_claude_5h_pct = std::clamp(cfg.reset_claude_5h_pct, 0.f, 100.f);
     cfg.reset_claude_7d_pct = std::clamp(cfg.reset_claude_7d_pct, 0.f, 100.f);
-    // 余白は警告閾値の半分までに抑える。リセット閾値が 0 になると「下回ったら解除」が成立せず、
-    // 1 回しか警告音が鳴らないため
+    // 余白は警告閾値の半分までに抑える。使用率や温度など 0 未満にならない値は、リセット閾値が 0 になると
+    // 「下回ったら解除」が成立せず、1 回しか警告音が鳴らないため
+    // （Claude 5h/7d の判定値は理想ペースとの差で負にもなるため、0 でも解除が成立する）
     auto clamp_below = [](float& reset, float warn, float margin) {
         if (reset >= warn) reset = warn - std::min(margin, warn * 0.5f);
     };
