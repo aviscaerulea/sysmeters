@@ -117,7 +117,7 @@ private:
     HANDLE             nudge_proc_ = nullptr;
     std::atomic<bool>  fetching_   = false;
     // fetch スレッドの世代番号。update() が新スレッド起動または watchdog リセットを行うたびに
-    // インクリメントする。do_fetch は起動時に自世代を捕獲し、終端で「自世代のときのみ
+    // インクリメントする。do_fetch は起動時に自世代を捕獲し、「自世代のときのみキャッシュ保存と
     // pending_ / fetching_ / WM_CLAUDE_DONE 通知を実行する」ことで、遅延復帰した旧スレッドが
     // 新世代の状態を破壊するのを防ぐ
     std::atomic<uint32_t> fetch_gen_ = 0;

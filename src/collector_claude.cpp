@@ -454,6 +454,7 @@ static const char* BETA_HEADER = "oauth-2025-04-20";
 // 戻り値に "_ts" が含まれていればキャッシュヒット、含まれなければ新規取得を示す。
 static json fetch_or_cache(const fs::path& cache_path, double ttl,
                             const std::wstring& api_path, const std::string& token,
+                            const std::atomic<uint32_t>& gen, uint32_t my_gen,
                             int* out_status = nullptr,
                             const std::atomic<bool>* cancel = nullptr) {
     json j = read_cache(cache_path, ttl);
@@ -467,6 +468,8 @@ static json fetch_or_cache(const fs::path& cache_path, double ttl,
     // 送信前の時刻を記録する
     const double req_ts = now_ts();
     std::string body = http_get(L"api.anthropic.com", api_path, token, BETA_HEADER, out_status, cancel);
+    // 通信中に放棄されたスレッドは、新世代が書いたキャッシュをエラーで上書きしない
+    if (my_gen != gen.load()) return nullptr;
     if (body.empty()) {
         try {
             std::ofstream ofs(cache_path);
@@ -656,7 +659,7 @@ void ClaudeCollector::run_nudge(bool presumed) {
 // バックグラウンドで Usage API + Account API を叩く
 void ClaudeCollector::do_fetch() {
     // 自世代を捕獲する。update() の watchdog 発火や新スレッド起動で fetch_gen_ が進んでいれば、
-    // 終端で pending_ 更新・WM_CLAUDE_DONE 通知・fetching_ 復帰をスキップし、遅延復帰した
+    // キャッシュ保存・pending_ 更新・WM_CLAUDE_DONE 通知・fetching_ 復帰をスキップし、遅延復帰した
     // 旧スレッドが新世代の状態を破壊しないようにする
     uint32_t my_gen = fetch_gen_.load();
 
@@ -695,7 +698,10 @@ void ClaudeCollector::do_fetch() {
     // --- Usage API ---
     int usage_status = 0;
     const double usage_req_ts = now_ts();  // 送信前の時刻を記録する理由は fetch_or_cache を参照
-    json usage_j = fetch_or_cache(cache_usage_path_, usage_ttl_, L"/api/oauth/usage", token, &usage_status, &shutdown_);
+    json usage_j = fetch_or_cache(cache_usage_path_, usage_ttl_, L"/api/oauth/usage", token, fetch_gen_, my_gen, &usage_status, &shutdown_);
+    // 放棄された旧スレッドはキャッシュの保存にも状態の更新にも進まない。
+    // fetching_ は新世代のものなので触れない
+    if (my_gen != fetch_gen_.load()) return;
     if (usage_j == nullptr && !token.empty()) {
         log_error("Claude Usage API failed");
         // 401 は認証切れ → 次回フェッチ時にネガティブキャッシュを削除して即再取得させる
@@ -771,7 +777,10 @@ void ClaudeCollector::do_fetch() {
     // shutdown 要求時は次のリクエストへ進まず早期終了する
     if (shutdown_.load()) { fetching_.store(false); return; }
 
-    json plan_j = fetch_or_cache(cache_plan_path_, 3600.0, L"/api/oauth/account", token, nullptr, &shutdown_);
+    json plan_j = fetch_or_cache(cache_plan_path_, 3600.0, L"/api/oauth/account", token, fetch_gen_, my_gen, nullptr, &shutdown_);
+    // 放棄された旧スレッドはキャッシュの保存にも状態の更新にも進まない。
+    // fetching_ は新世代のものなので触れない
+    if (my_gen != fetch_gen_.load()) return;
     if (plan_j != nullptr && !plan_j.contains("_ts")) {
         // 新規 API 取得 → tier→label 変換してキャッシュ保存
         try {
