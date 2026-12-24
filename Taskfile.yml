@@ -33,6 +33,9 @@ tasks:
     cmds:
       - cmd: taskkill /IM {{.APP_NAME}}.exe /F
         ignore_error: true
+      # taskkill は終了完了を待たない。直後の out/ の削除が使用中のファイルで失敗しないよう待つ
+      - cmd: pwsh.exe -NoProfile -Command "Wait-Process -Name {{.APP_NAME}} -Timeout 10 -ErrorAction SilentlyContinue"
+        ignore_error: true
 
   clean:
     desc: out/ 以下のファイルを削除
