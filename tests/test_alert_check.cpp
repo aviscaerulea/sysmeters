@@ -38,6 +38,19 @@ TEST_CASE("AlertManager::check: 閾値超過で 1 回だけ発火（ヒステリ
     CHECK((r2 & bit(AlertManager::CPU)) == 0);  // 同一値の連続呼出では再発火しない
 }
 
+TEST_CASE("AlertManager::check: 平均サンプル数がそろうまで発火しない") {
+    AlertManager mgr;
+    AppConfig cfg;          // alert_avg_samples = 15
+    AllMetrics m;
+    for (int i = 0; i < 14; ++i) m.cpu.total_history.push(97.f);
+    uint32_t r1 = mgr.check(m, cfg, true);
+    CHECK((r1 & bit(AlertManager::CPU)) == 0);
+
+    m.cpu.total_history.push(97.f);
+    uint32_t r2 = mgr.check(m, cfg, true);
+    CHECK((r2 & bit(AlertManager::CPU)) != 0);
+}
+
 TEST_CASE("AlertManager::check: リセット閾値を下回ると次回発火可能") {
     AlertManager mgr;
     AppConfig cfg;          // reset_cpu_pct = 70
