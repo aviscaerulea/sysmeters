@@ -76,6 +76,16 @@ reset_cpu_pct = 100.0
     CHECK(cfg.reset_cpu_pct == doctest::Approx(75.f));  // warn 80 - margin 5
 }
 
+TEST_CASE("load_config: 警告閾値が余白以下でもリセット閾値は 0 にならない") {
+    auto path = write_temp_toml(R"(
+[threshold]
+gpu_pct = 4
+)");
+    AppConfig cfg = load_config(path);
+    CHECK(cfg.warn_gpu_pct  == doctest::Approx(4.f));
+    CHECK(cfg.reset_gpu_pct == doctest::Approx(2.f));  // 余白 5 でなく warn の半分
+}
+
 TEST_CASE("load_config: win_width が下限 80 未満なら 80 にクランプ") {
     auto path = write_temp_toml(R"(
 [window]
