@@ -79,7 +79,7 @@ tasks:
 
   release:
     desc: リリースビルド（デバッグ情報なし＋最適化）と zip 作成
-    deps: [clean]
+    deps: [clean, gen-hashes]
     # VERSION の定義と理由は先頭の x-version を参照
     vars:
       VERSION: *version
