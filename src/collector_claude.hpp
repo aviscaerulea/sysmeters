@@ -75,7 +75,8 @@ public:
 
     // 2 段階終了：複数コレクタを並行停止できるよう、フラグ立てと join 待ちを分離
     // 両方のコレクタに request_shutdown() を先に呼んでから wait_shutdown() を順に呼ぶことで、
-    // 順次 shutdown() 呼び出しの 15 秒 * 2 待機を並列化して合計 15 秒に抑える。
+    // 中断を並行に進め、通常の停止待ちを短くする。中断フラグに応答しないハング時は
+    // 待ちが直列化し、合計で最大 15 秒 × 2 かかる。
     // wait_shutdown は全取得スレッド（watchdog で放棄した旧スレッド含む）の終了を確認できたら
     // true を返す。false のとき呼び出し側は delete してはならない。
     // （残存スレッドが解放済みメンバへ触れる use-after-free になるため、意図的にリークさせる）
@@ -159,8 +160,8 @@ private:
 
     // init() でキャッシュファイルから復元した 5h/7d 履歴（起動直後の一度きりの種）。
     // apply_result 初回呼び出しで out 側の履歴（空）へ移し替えたら空にする。
-    // pending_ 経由にしない理由：pending_ は do_fetch 完了ごとに丸ごと上書きされ、
-    // フェッチ結果 JSON には履歴フィールドが存在しないため、pending_ 経由だと復元値が消えるため
+    // pending_ 経由にしない理由：apply_result は out 側の履歴を退避し、pending_ の代入後に
+    // 書き戻すため、pending_ に入れた履歴は採用されない
     std::vector<ClaudeHistorySample> restored_hist5_;
     std::vector<ClaudeHistorySample> restored_hist7_;
 
