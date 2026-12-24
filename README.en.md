@@ -101,7 +101,7 @@ except (OSError, subprocess.SubprocessError):
 
 - Unset `CLAUDE_CONFIG_DIR` or `~/.claude` is reflected as the main account, `[claude_sub] config_dir` as the sub
 - Sessions with any other config directory are not reflected
-- Usage is reflected only when it differs from the same session's previous value, so stale usage repeatedly sent by idle sessions does not undo a reset
+- Usage and reset times are reflected only when either differs from the same session's previous value, so stale usage repeatedly sent by idle sessions does not undo a reset
 - The first value of a session is not reflected; the display waits until that value changes or the Usage API is fetched
 - Usage arrives in the statusline only for Pro / Max plans; otherwise nothing is reflected
 - An older version without `--statusline` support exits the running sysmeters, so update first
