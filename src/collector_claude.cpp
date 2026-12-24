@@ -14,7 +14,6 @@
 #include <string>
 #include <fstream>
 #include <filesystem>
-#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <cstring>
@@ -1375,9 +1374,8 @@ void ClaudeCollector::apply_result(ClaudeMetrics& out, int delta_window_min, int
             }
             hist.push_back({now, pct});
             time_t cutoff = now - static_cast<time_t>(win_min + 1) * 60;
-            auto it = std::find_if(hist.begin(), hist.end(),
-                [cutoff](const ClaudeHistorySample& s) { return s.ts >= cutoff; });
-            hist.erase(hist.begin(), it);
+            // 時計の巻き戻りで時刻順が崩れることがあるため、並び順に頼らず全件を調べる
+            std::erase_if(hist, [cutoff](const ClaudeHistorySample& s) { return s.ts < cutoff; });
             return true;
         };
         bool pushed5 = push_and_trim(out.five_h_history,  out.five_h_pct,  delta_window_min);

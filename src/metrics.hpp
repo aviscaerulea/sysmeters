@@ -173,7 +173,7 @@ struct ClaudeMetrics {
     double usage_ts = 0.0;
     wchar_t fetched_at[8] = L"";      // usage_ts のローカル "HH:MM"（時はゼロ埋めなしの 2 桁右寄せ。未取得時は空文字）
     // 5h / 7d 使用率の時系列（各 delta ウィンドウの N+1 分を保持）
-    // apply_result 呼び出し時に push し（直前サンプルから 30 秒未満なら省く）、保持期間外を先頭から破棄する。
+    // apply_result 呼び出し時に push し（直前サンプルから 30 秒未満なら省く）、保持期間外を破棄する。
     // 描画側で「現在値」と「N 分前の値」の差分を濃色オーバーレイとして表示する。
     std::vector<ClaudeHistorySample> five_h_history;
     std::vector<ClaudeHistorySample> seven_d_history;
