@@ -131,7 +131,8 @@ private:
     // update() と wait_shutdown() はともにメインスレッドから呼ばれるため排他は不要
     std::vector<HANDLE> abandoned_threads_;
     std::mutex         result_mutex_;
-    bool               first_fetch_ = true;   // 初回フェッチフラグ（ネガティブキャッシュ無視に使用）
+    // 初回フェッチフラグ（ネガティブキャッシュ無視に使用）。取得スレッドと update() の両方が書くため atomic
+    std::atomic<bool>  first_fetch_ = true;
 
     // インスタンスごとに固定されるパス。init() で構築する
     // 取得失敗時は空 path のままにし、関連 I/O は静かに失敗させる（既存挙動互換）

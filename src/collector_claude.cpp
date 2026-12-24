@@ -666,10 +666,10 @@ void ClaudeCollector::do_fetch() {
     if (my_gen == fetch_gen_.load()) reap_nudge();
 
     // 初回フェッチ時はネガティブキャッシュを削除して必ず API を叩く
-    if (first_fetch_) {
+    if (first_fetch_.load()) {
         clear_negative_cache(cache_usage_path_);
         clear_negative_cache(cache_plan_path_);
-        first_fetch_ = false;
+        first_fetch_.store(false);
     }
 
     // API エラーやキャッシュ無効期間中も前回の有効データを保持する
@@ -699,7 +699,7 @@ void ClaudeCollector::do_fetch() {
     if (usage_j == nullptr && !token.empty()) {
         log_error("Claude Usage API failed");
         // 401 は認証切れ → 次回フェッチ時にネガティブキャッシュを削除して即再取得させる
-        if (usage_status == 401) first_fetch_ = true;
+        if (usage_status == 401) first_fetch_.store(true);
     }
     if (usage_j != nullptr && !usage_j.contains("_ts")) {
         // 新規 API 取得 → タイムスタンプを付与してキャッシュ保存
@@ -1284,7 +1284,7 @@ void ClaudeCollector::update(ClaudeMetrics& out) {
             fetch_gen_.fetch_add(1);  // 旧スレッドを非現世代に格下げ
             fetching_.store(false);
             // 停滞中に書かれた可能性のあるネガティブキャッシュを次回強制無視し、即再取得させる
-            first_fetch_ = true;
+            first_fetch_.store(true);
         }
     }
 
