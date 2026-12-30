@@ -116,6 +116,33 @@ TEST_CASE("AlertManager::check: GPU 温度を取得できない間は温度警�
     CHECK((r2 & bit(AlertManager::TEMP_GPU)) != 0);
 }
 
+TEST_CASE("AlertManager::check: ディスク容量の取得に失敗しても発火状態を保つ（ALR-5）") {
+    AlertManager mgr;
+    AppConfig cfg;
+    cfg.warn_disk_space_pct  = 90.f;
+    cfg.reset_disk_space_pct = 80.f;
+    AllMetrics m;
+    m.disks.resize(1);
+    auto set_disk = [&](float total_gb, float used_pct) {
+        m.disks[0].total_gb = total_gb;
+        m.disks[0].used_gb  = total_gb * used_pct / 100.f;
+        m.disks[0].used_pct = used_pct;
+    };
+
+    set_disk(100.f, 95.f);
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::DISK_0)) != 0);
+
+    set_disk(0.f, 0.f);  // 取得失敗
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::DISK_0)) == 0);
+    set_disk(100.f, 95.f);
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::DISK_0)) == 0);
+
+    set_disk(100.f, 70.f);  // 取得に成功し、リセット閾値を下回る
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::DISK_0)) == 0);
+    set_disk(100.f, 95.f);
+    CHECK((mgr.check(m, cfg, true) & bit(AlertManager::DISK_0)) != 0);
+}
+
 TEST_CASE("AlertManager::check: Claude Main リセット時刻未取得のとき判定をスキップ") {
     AlertManager mgr;
     AppConfig cfg;

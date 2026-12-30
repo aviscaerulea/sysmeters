@@ -100,7 +100,7 @@ struct DiskMetrics {
     // ディスク空き容量（5 秒間隔で更新）
     float used_pct   = 0.f;  // 使用率（0〜100%）
     float used_gb    = 0.f;  // 使用量（GB）
-    float total_gb   = 0.f;  // 総容量（GB）
+    float total_gb   = 0.f;  // 総容量（GB、取得に失敗した間は 0）
     // NVMe S.M.A.R.T.（1 時間間隔で更新）
     int   phys_drive      = -1;    // 物理ドライブ番号（init 時に解決）
     float smart_write_gbh    = 0.f;  // 時間あたり書き込み量（GB/h）

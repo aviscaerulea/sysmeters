@@ -458,8 +458,9 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
         bool  any_smart = false;
         for (int i = 0; i < n; ++i) {
             const DiskMetrics& dm = m.disks[i];
-            check_item(static_cast<Id>(DISK_0 + i), dm.used_pct,
-                       cfg.warn_disk_space_pct, cfg.reset_disk_space_pct);
+            if (dm.total_gb > 0.f)
+                check_item(static_cast<Id>(DISK_0 + i), dm.used_pct,
+                           cfg.warn_disk_space_pct, cfg.reset_disk_space_pct);
             if (dm.smart_avail && dm.smart_temp_avail)
                 check_item(static_cast<Id>(TEMP_NVME_0 + i), dm.smart_temp_celsius,
                            cfg.warn_temp_critical, cfg.reset_temp);
