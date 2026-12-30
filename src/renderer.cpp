@@ -1081,7 +1081,9 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
         for (auto it = hist.rbegin(); it != hist.rend(); ++it) {
             if (it->ts <= target) return it->pct;
         }
-        if (now - hist.front().ts >= 60) return hist.front().pct;
+        const auto oldest = std::min_element(hist.begin(), hist.end(),
+            [](const ClaudeHistorySample& a, const ClaudeHistorySample& b) { return a.ts < b.ts; });
+        if (now - oldest->ts >= 60) return oldest->pct;
         return -1.f;
     };
 
