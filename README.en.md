@@ -40,6 +40,18 @@ Notifications and alert sounds, except for temperature warnings, stop automatica
 
 ![Toast notification](docs/toast.png)
 
+### External Communication
+
+sysmeters communicates only with the following three destinations. It never sends your information to the developer.
+
+| Destination | Purpose |
+|---|---|
+| Anthropic API | Fetches Claude Code usage and the plan name |
+| `checkip.amazonaws.com` | Fetches the global IP address |
+| GitHub API | Checks for a new version (can be turned off in the `[update]` settings) |
+
+Fetching usage relies on the credentials that Claude Code saved on your PC when you logged in. The credentials are sent only to the Anthropic API and are not kept in logs or caches.
+
 ## Installation
 
 ### Requirements
@@ -128,6 +140,7 @@ Read the Claude Code display as follows.
 | `[claude]` | Usage fetch interval, enabling nudge, reset notification condition |
 | `[claude_sub]` | Enabling the second account and its configuration directory |
 | `[topproc]` | Conditions for showing the name of the busiest process |
+| `[update]` | Whether to check for a new version at startup |
 
 A minimal example that shows a second account. Specify the absolute path of the configuration directory that account uses in `config_dir`.
 
