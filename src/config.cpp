@@ -214,18 +214,20 @@ AppConfig load_config(const std::string& path) {
         // サブの config_dir 検証
         // enable=true でも config_dir 空 or 不在ディレクトリなら enable=false に強制し、エラーを蓄積する。
         // log_init より前のため log_error は使えず config_error に格納する
+        auto append_config_error = [&](const char* reason) {
+            if (!cfg.config_error.empty()) cfg.config_error += " / ";
+            cfg.config_error += reason;
+        };
         if (cfg.claude_sub.enable) {
             if (cfg.claude_sub.config_dir.empty()) {
                 cfg.claude_sub.enable = false;
-                if (cfg.config_error.empty())
-                    cfg.config_error = "[claude_sub] enable=true だが config_dir が空のため無効化";
+                append_config_error("[claude_sub] enable=true だが config_dir が空のため無効化");
             }
             else {
                 std::error_code ec;
                 if (!std::filesystem::is_directory(std::filesystem::path(cfg.claude_sub.config_dir), ec)) {
                     cfg.claude_sub.enable = false;
-                    if (cfg.config_error.empty())
-                        cfg.config_error = "[claude_sub] config_dir のディレクトリが見つからないため無効化";
+                    append_config_error("[claude_sub] config_dir のディレクトリが見つからないため無効化");
                 }
             }
         }

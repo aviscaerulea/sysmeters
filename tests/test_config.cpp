@@ -176,6 +176,27 @@ config_dir = "Z:\\__no_such_directory_for_sysmeters_tests__"
     CHECK(cfg.claude_sub.enable == false);
 }
 
+TEST_CASE("load_config: local の解析失敗とサブ無効化が重なると両方の理由を残す（CFG-5、CFG-10）") {
+    const std::string bases[] = {
+        "[claude_sub]\nenable = true\n",
+        "[claude_sub]\nenable = true\nconfig_dir = \"Z:\\\\__no_such_directory_for_sysmeters_tests__\"\n",
+    };
+    for (const auto& base : bases) {
+        CAPTURE(base);
+        auto path  = write_temp_toml(base);
+        auto local = std::filesystem::path(path).parent_path() / "config.local.toml";
+        {
+            std::ofstream ofs(local, std::ios::binary);
+            ofs << "[broken\n";
+        }
+        AppConfig cfg = load_config(path);
+        std::filesystem::remove(local);
+        CHECK(cfg.claude_sub.enable == false);
+        CHECK(cfg.config_error.find("TOML parse failed") != std::string::npos);
+        CHECK(cfg.config_error.find("[claude_sub]") != std::string::npos);
+    }
+}
+
 TEST_CASE("load_config: [claude_sub] enable=true かつ実在ディレクトリならサブ有効") {
     // OS の temp ディレクトリは必ず実在する
     auto temp = std::filesystem::temp_directory_path().string();
