@@ -328,6 +328,11 @@ bool Renderer::topproc_display(const wchar_t* name, float pct, float overall_pct
     return false;
 }
 
+int char_columns(wchar_t c) {
+    const bool halfwidth_form = c >= 0xFF61 && c <= 0xFFDC;  // 半角カナと半角ハングル
+    return (c < 0x1100 || halfwidth_form) ? 1 : 2;
+}
+
 void Renderer::draw_top_proc(const wchar_t* name, float pct, D2D1_RECT_F ol, const AppConfig& cfg,
                              float alpha) {
     const float band_w = (ol.right - TOPPROC_R) - (ol.left + TOPPROC_X);
@@ -341,20 +346,20 @@ void Renderer::draw_top_proc(const wchar_t* name, float pct, D2D1_RECT_F ol, con
     const int name_cols = cols - static_cast<int>(wcslen(pct_buf));
 
     // 帯に収まる桁数まで名前を切り詰める。Consolas は等幅のため DirectWrite の実測を行わず
-    // 桁数計算で足りる。全角文字（U+0080 以降）は 2 桁として数え、日本語名の exe でも溢れない。
+    // 桁数計算で足りる。全角文字は 2 桁として数え、日本語名の exe でも溢れない。
     // 収まらないときだけ "…"（1 桁）の分を予算から先に差し引いて切り詰める。
     // 予算超過を許すと DirectWrite 既定の折り返しで " NN%" が 2 行目に落ちるため、
     // 合計桁数は必ず cols 以内に収める
     std::wstring shown;
     int total = 0;
-    for (const wchar_t* p = name; *p; ++p) total += (*p < 0x80) ? 1 : 2;
+    for (const wchar_t* p = name; *p; ++p) total += char_columns(*p);
     if (total <= name_cols) {
         shown = name;
     }
     else {
         int used = 0;
         for (const wchar_t* p = name; *p; ++p) {
-            const int w = (*p < 0x80) ? 1 : 2;
+            const int w = char_columns(*p);
             if (used + w > name_cols - 1) break;
             shown += *p;
             used  += w;

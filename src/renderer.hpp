@@ -28,6 +28,11 @@ struct Visibility {
     Visibility() { disk_drive.fill(true); }
 };
 
+// 等幅フォントで描いたときに文字が占める桁数
+//
+// 全角文字は 2、半角文字（半角カナを含む）は 1 を返す。
+int char_columns(wchar_t c);
+
 // Direct2D による描画エンジン
 //
 // WM_PAINT で paint() を呼び出すと AllMetrics の内容を描画する。

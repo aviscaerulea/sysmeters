@@ -110,3 +110,15 @@ TEST_CASE("Renderer::update_core_animation: 値変化で true、収束後は fal
     for (int i = 0; i < 50; ++i) r.update_core_animation(m);
     CHECK_FALSE(r.update_core_animation(m));
 }
+
+TEST_CASE("char_columns: 全角文字は 2 桁、半角文字は半角カナも含めて 1 桁と数える（TOP-10）") {
+    CHECK(char_columns(L'A')      == 1);
+    CHECK(char_columns(L'\u00E9') == 1);  // é
+    CHECK(char_columns(L'\u0416') == 1);  // Ж
+    CHECK(char_columns(L'\uFF61') == 1);  // 半角の句点
+    CHECK(char_columns(L'\uFF76') == 1);  // 半角カナのカ
+    CHECK(char_columns(L'\uFF9F') == 1);  // 半角の半濁点
+    CHECK(char_columns(L'\u30AB') == 2);  // 全角カナのカ
+    CHECK(char_columns(L'\u6F22') == 2);  // 漢
+    CHECK(char_columns(L'\uFF21') == 2);  // 全角の A
+}
