@@ -5,6 +5,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -210,4 +211,40 @@ TEST_CASE("load_config: [claude_sub] enable=true かつ実在ディレクトリ�
     auto path = write_temp_toml(toml);
     AppConfig cfg = load_config(path);
     CHECK(cfg.claude_sub.enable == true);
+}
+
+TEST_CASE("load_config: 浮動小数点の項目が nan なら既定値を使う（CFG-8）") {
+    const AppConfig def;
+    auto path = write_temp_toml(R"(
+[threshold]
+cpu_pct       = nan
+temp_critical = -nan
+disk_gbh      = nan
+)");
+    AppConfig cfg = load_config(path);
+    CHECK(cfg.warn_cpu_pct       == doctest::Approx(def.warn_cpu_pct));
+    CHECK(cfg.warn_temp_critical == doctest::Approx(def.warn_temp_critical));
+    CHECK(cfg.warn_disk_gbh      == doctest::Approx(def.warn_disk_gbh));
+}
+
+TEST_CASE("load_config: [window] width は 80〜3840 に収める（CFG-9）") {
+    const std::pair<const char*, int> cases[] = {
+        {"79", 80}, {"80", 80}, {"3840", 3840}, {"3841", 3840}, {"4294967296", 3840},
+    };
+    for (const auto& [value, expected] : cases) {
+        CAPTURE(value);
+        auto path = write_temp_toml(std::string("[window]\nwidth = ") + value + "\n");
+        CHECK(load_config(path).win_width == expected);
+    }
+}
+
+TEST_CASE("load_config: [claude] usage_interval_sec は 60〜1200 に収める（CFG-9、NDG-3）") {
+    const std::pair<const char*, int> cases[] = {
+        {"59", 60}, {"60", 60}, {"1200", 1200}, {"1201", 1200}, {"3600", 1200},
+    };
+    for (const auto& [value, expected] : cases) {
+        CAPTURE(value);
+        auto path = write_temp_toml(std::string("[claude]\nusage_interval_sec = ") + value + "\n");
+        CHECK(load_config(path).claude_usage_interval_sec == expected);
+    }
 }

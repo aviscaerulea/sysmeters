@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include <toml.hpp>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -106,7 +107,11 @@ AppConfig load_config(const std::string& path) {
             // find_or は型不一致を黙ってデフォルト値に置き換えるため、find で取得して型を自前判定する。
             try {
                 const auto& v = toml::find(data, sec, key);
-                if (v.is_floating()) return static_cast<float>(v.as_floating());
+                if (v.is_floating()) {
+                    const double d = v.as_floating();
+                    // nan は大小比較が常に偽になり、後段の範囲補正も警告の判定もすり抜ける
+                    return std::isnan(d) ? def : static_cast<float>(d);
+                }
                 if (v.is_integer())  return static_cast<float>(v.as_integer());
                 return def;  // 数値以外の型
             }
@@ -243,10 +248,13 @@ AppConfig load_config(const std::string& path) {
     cfg.priority_visible_range_pct  = std::clamp(cfg.priority_visible_range_pct,  0, 49);
     cfg.priority_hidden_range_pct   = std::clamp(cfg.priority_hidden_range_pct,   0, 49);
 
-    // Usage API ポーリング間隔のサニティチェック（60〜3600 秒）
+    // Usage API ポーリング間隔のサニティチェック（60〜1200 秒）
     // 下限 60 は取得要否を判定するタイマー周期（TIMER_CLAUDE_MS）と同値とし、
     // 60 秒未満を許しても実効間隔は 60 秒に丸まるため、設定の案内と実態を一致させる。
-    cfg.claude_usage_interval_sec = std::clamp(cfg.claude_usage_interval_sec, 60, 3600);
+    // 上限 1200 は、nudge の再発火の最小間隔（NUDGE_RETRY_INTERVAL_MS の 30 分）から、nudge による消費が
+    // API へ反映されるまでの遅延の余裕 10 分を引いた値とする。これより長いと、反映前に取得した値を根拠に
+    // 再発火し、前回の nudge が成功していても重複起動する。
+    cfg.claude_usage_interval_sec = std::clamp(cfg.claude_usage_interval_sec, 60, 1200);
 
     // 5h 増加分濃色オーバーレイのウィンドウ幅サニティチェック（0〜60 分）
     // 上限 60 分は保持メモリの暴走防止と、5h ウィンドウ内で意味のある時間幅。0 は機能無効を意味する
@@ -269,7 +277,8 @@ AppConfig load_config(const std::string& path) {
     // win_width のサニティチェック
     //
     // win_width が 0 以下だと Direct2D のレンダーターゲット作成が失敗する。
-    cfg.win_width = std::max(80, cfg.win_width);
+    // 上限 3840 は 4K モニタの横幅で、過大な値でウィンドウ幅の計算があふれるのを防ぐ。
+    cfg.win_width = std::clamp(cfg.win_width, 80, 3840);
 
     // 警告閾値のサニティチェック
     cfg.warn_cpu_pct       = std::clamp(cfg.warn_cpu_pct,       0.f, 100.f);
