@@ -622,17 +622,37 @@ void AppWindow::show_context_menu() {
     DestroyMenu(menu);
 }
 
+// ファイル、ディレクトリ、URL を既定アプリで開く
+//
+// 起動したアプリは自プロセスの低い優先度を引き継ぐ（CreateProcess の仕様）ため、開く間だけ NORMAL へ戻す。
+// SEE_MASK_NOASYNC がないと、起動が終わる前に制御が戻り、優先度を下げ直した後にアプリが起動し得る
+void AppWindow::open_external(const wchar_t* target) {
+    const DWORD saved = current_priority_class_;
+    restore_process_priority();
+
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask  = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = L"open";
+    info.lpFile = target;
+    info.nShow  = SW_SHOW;
+    ShellExecuteExW(&info);
+
+    if (saved != current_priority_class_ && SetPriorityClass(GetCurrentProcess(), saved))
+        current_priority_class_ = saved;
+}
+
 void AppWindow::open_config_file() {
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(hinst_, exe, MAX_PATH);
     auto path = fs::path(exe).parent_path() / L"sysmeters.toml";
-    ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOW);
+    open_external(path.c_str());
 }
 
 // 当日のログファイルをエディタで開く
 //
 // log_get_dir() で解決済みのログディレクトリを取得し、
-// 当日の sysmeters_YYYYMMDD.log を ShellExecuteW で開く。
+// 当日の sysmeters_YYYYMMDD.log を既定アプリで開く。
 // ファイルが存在しない場合（まだ何も記録されていない等）はディレクトリを開く。
 // 連結後のパスが MAX_PATH を超える場合も同様にディレクトリを開く（logger.cpp と同じ防御）。
 void AppWindow::open_log_file() {
@@ -644,17 +664,17 @@ void AppWindow::open_log_file() {
     // 溢れた場合は切り捨てたパスを評価せずディレクトリを開く方へ倒す（logger.cpp の open_or_rotate と同じ方針）
     if (_snwprintf_s(path, _TRUNCATE, L"%s\\sysmeters_%04d%02d%02d.log",
                      log_get_dir(), st.wYear, st.wMonth, st.wDay) < 0) {
-        ShellExecuteW(nullptr, L"open", log_get_dir(), nullptr, nullptr, SW_SHOW);
+        open_external(log_get_dir());
         return;
     }
 
     // ファイルが存在しない場合はディレクトリを開く
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
-        ShellExecuteW(nullptr, L"open", log_get_dir(), nullptr, nullptr, SW_SHOW);
+        open_external(log_get_dir());
         return;
     }
 
-    ShellExecuteW(nullptr, L"open", path, nullptr, nullptr, SW_SHOW);
+    open_external(path);
 }
 
 // レジストリキー定数
@@ -1372,7 +1392,7 @@ LRESULT AppWindow::handle_message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case IDM_GITHUB: {
             // 新版あり時はリリース一覧、なし時はリポジトリトップを開く
             LPCWSTR url = update_available_ ? GITHUB_RELEASES_URL : GITHUB_URL;
-            ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOW);
+            open_external(url);
             break;
         }
         case IDM_OPEN_CONFIG: open_config_file(); break;

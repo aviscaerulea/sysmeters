@@ -141,6 +141,7 @@ private:
     void show_context_menu();
     void open_config_file();
     void open_log_file();
+    void open_external(const wchar_t* target);  // ファイル、ディレクトリ、URL を既定アプリで開く
     bool load_topmost();        // レジストリから最前面設定を読む
     void save_topmost();        // レジストリに最前面設定を書く
     void apply_topmost();       // SetWindowPos で最前面状態を反映

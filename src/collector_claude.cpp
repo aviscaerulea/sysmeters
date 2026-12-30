@@ -650,7 +650,8 @@ void ClaudeCollector::run_nudge(bool presumed) {
     PROCESS_INFORMATION pi{};
 
     if (CreateProcessW(nullptr, wcmd.data(), nullptr, nullptr, FALSE,
-                       CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, env_block.data(), nullptr, &si, &pi)) {
+                       CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | NORMAL_PRIORITY_CLASS,
+                       env_block.data(), nullptr, &si, &pi)) {
         CloseHandle(pi.hThread);
         nudge_proc_ = pi.hProcess;
     }
