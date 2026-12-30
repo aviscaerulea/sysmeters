@@ -416,7 +416,7 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
                               uint32_t always_mask) {
     uint32_t fired_mask = 0;
 
-    // 通常の閾値チェック：超えたら発火、リセット閾値を下回ったら解除
+    // 通常の閾値チェック：警告閾値以上で発火、リセット閾値を下回ったら解除
     auto check_item = [&](Id id, float value, float warn, float reset) {
         if (!fired_[id] && value >= warn) {
             fired_[id] = true;
