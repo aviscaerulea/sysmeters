@@ -36,7 +36,7 @@ If you use two accounts, you can show the usage of both, stacked vertically. Bes
 
 ### Warning Notifications
 
-Notifications and alert sounds, except for temperature warnings, stop automatically while a fullscreen application, such as a game or a presentation, is running.
+Notifications and alert sounds, except for temperature warnings, stop automatically while a fullscreen application, such as a game or a presentation, is running on the primary monitor.
 
 ![Toast notification](docs/toast.png)
 
@@ -91,7 +91,7 @@ Once started, an icon appears in the system tray (notification area). Left-click
 | 表示項目 (Display items) | Chooses which items and drives to show (warnings continue for hidden drives) |
 | コンパクト表示 (Compact mode) | Shrinks the whole display |
 | Toast 通知 (Toast notifications) | Turns Toast notifications for warnings on or off |
-| フルスクリーン時は通知しない (Do not notify in fullscreen) | Stops notifications and alert sounds while a fullscreen application is running (except for temperature warnings by default) |
+| フルスクリーン時は通知しない (Do not notify in fullscreen) | Stops notifications and alert sounds while a fullscreen application is running on the primary monitor (except for temperature warnings by default) |
 | 常に警告通知を有効にする (Always enable warning notifications) | Chooses which warnings still reach you in fullscreen |
 | スタートアップ登録 (Startup registration) | Starts sysmeters automatically with Windows |
 | 設定ファイル (Configuration file) | Opens the configuration file |
