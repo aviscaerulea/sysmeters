@@ -625,9 +625,12 @@ void AppWindow::show_context_menu() {
 // ファイル、ディレクトリ、URL を既定アプリで開く
 //
 // 起動したアプリは自プロセスの低い優先度を引き継ぐ（CreateProcess の仕様）ため、開く間だけ NORMAL へ戻す。
-// SEE_MASK_NOASYNC がないと、起動が終わる前に制御が戻り、優先度を下げ直した後にアプリが起動し得る
+// SEE_MASK_NOASYNC がないと、起動が終わる前に制御が戻り、優先度を下げ直した後にアプリが起動し得る。
+// ShellExecuteExW の中でも WM_TIMER が配送されるため、開く間は優先度の定期判定を止める
 void AppWindow::open_external(const wchar_t* target) {
     const DWORD saved = current_priority_class_;
+    const bool was_opening = opening_external_;
+    opening_external_ = true;
     restore_process_priority();
 
     SHELLEXECUTEINFOW info{};
@@ -637,6 +640,7 @@ void AppWindow::open_external(const wchar_t* target) {
     info.lpFile = target;
     info.nShow  = SW_SHOW;
     ShellExecuteExW(&info);
+    opening_external_ = was_opening;
 
     if (saved != current_priority_class_ && SetPriorityClass(GetCurrentProcess(), saved))
         current_priority_class_ = saved;
@@ -1090,6 +1094,8 @@ int AppWindow::compute_occlusion_percent() {
 // BELOW_NORMAL（他アプリへ CPU を譲る）、中間は NORMAL とする。閾値は設定値。
 // 変更が不要なら何もしない。設定失敗時はキャッシュを更新せず次周期で再試行する
 void AppWindow::update_process_priority() {
+    if (opening_external_) return;
+
     const int hidden = compute_occlusion_percent();
     DWORD target;
     if      (hidden <       cfg_->priority_visible_range_pct) target = ABOVE_NORMAL_PRIORITY_CLASS;

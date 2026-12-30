@@ -178,6 +178,7 @@ private:
 
     // プロセス優先度自動制御
     DWORD current_priority_class_  = NORMAL_PRIORITY_CLASS;      // 現在の優先度クラス（差分検知用。制御が有効なら起動時の実際の値で始め、適用のたびに更新する）
+    bool  opening_external_ = false;  // 外部アプリを開いている最中か（この間は優先度を変えない）
     int   compute_occlusion_percent();
     void  update_process_priority();
     void  restore_process_priority();
