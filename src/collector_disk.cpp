@@ -128,16 +128,13 @@ struct DiskCollector::Impl {
     // ドライブごとに [0]=Read, [1]=Write の 2 カウンタを持つ
     std::vector<std::array<PDH_HCOUNTER, 2>> counters;
     std::vector<char> drives;
-    std::vector<int>  phys_drives;  // 各ドライブの物理ドライブ番号（init 時に解決）
+    std::vector<int>  phys_drives;  // 各ドライブの物理ドライブ番号（update_smart のたびに解決。-1 は未解決）
 };
 
 bool DiskCollector::init(const std::vector<char>& drives) {
     impl_ = new Impl();
     impl_->drives = drives;
     impl_->counters.resize(drives.size());
-    // -1（未解決）で初期化する。PDH 初期化失敗で下の解決ループへ到達しない場合に
-    // 全ドライブが 0 番扱いとなり、先頭物理ディスクの S.M.A.R.T. 値が全ドライブへ
-    // 波及する誤表示を防ぐ。（query_nvme_smart は負値で早期 return する契約）
     impl_->phys_drives.assign(drives.size(), -1);
 
     if (PdhOpenQuery(nullptr, 0, &impl_->query) != ERROR_SUCCESS) {
@@ -154,9 +151,6 @@ bool DiskCollector::init(const std::vector<char>& drives) {
     }
 
     PdhCollectQueryData(impl_->query);  // 初回サンプリング（レート系カウンタは 2 サンプル必要）
-
-    for (size_t i = 0; i < drives.size(); ++i)
-        impl_->phys_drives[i] = get_phys_drive(drives[i]);
 
     log_info("Disk collector initialized (%zu drives)", drives.size());
     return true;
@@ -276,7 +270,9 @@ void DiskCollector::update_smart(std::vector<DiskMetrics>& disks) {
 
     const size_t n = std::min(impl_->drives.size(), disks.size());
     for (size_t i = 0; i < n; ++i) {
-        disks[i].phys_drive = impl_->phys_drives[i];
+        // 抜き差しで番号が別のディスクへ割り当て直されることがあるため、取得のたびに解決する
+        impl_->phys_drives[i] = get_phys_drive(impl_->drives[i]);
+        disks[i].phys_drive   = impl_->phys_drives[i];
 
         // 先行ドライブに同一物理ドライブがあればクエリを省略しコピーする（物理 1 台につき 1 回のみ）。
         // phys_drive < 0（解決失敗）同士は「別ドライブ」として扱う（誤って同一視しない）。

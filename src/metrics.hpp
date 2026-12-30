@@ -102,7 +102,7 @@ struct DiskMetrics {
     float used_gb    = 0.f;  // 使用量（GB）
     float total_gb   = 0.f;  // 総容量（GB、取得に失敗した間は 0）
     // NVMe S.M.A.R.T.（1 時間間隔で更新）
-    int   phys_drive      = -1;    // 物理ドライブ番号（init 時に解決）
+    int   phys_drive      = -1;    // 物理ドライブ番号（S.M.A.R.T. の更新のたびに解決。-1 は未解決）
     float smart_write_gbh    = 0.f;  // 時間あたり書き込み量（GB/h）
     float smart_temp_celsius = 0.f;  // NVMe コンポジット温度（°C）
     bool  smart_avail        = false;
