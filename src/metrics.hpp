@@ -60,7 +60,7 @@ struct GpuMetrics {
     float   top_proc_pct      = 0.f;
 };
 
-// RAM：横バー + 使用量表示 + ハードフォールト重畳グラフ
+// RAM：横バー + 使用量表示（ハードフォールト履歴は CPU グラフの背面に重ねて描画する）
 struct MemMetrics {
     float usage_pct = 0.f;
     float used_gb   = 0.f;
