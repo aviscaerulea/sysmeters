@@ -688,14 +688,16 @@ void ClaudeCollector::do_fetch() {
     ClaudeMetrics result;
     { std::lock_guard<std::mutex> lock(result_mutex_); result = pending_; }
 
-    // 毎時 0 分はキャッシュを削除して最新データを強制取得する
+    // 毎時 0 分はキャッシュの有効期間にかかわらず最新データを取得する。
+    // 正常キャッシュを先に削除すると、取得の中断時に次回起動時の復元値を失うため、ファイルは残す
     time_t now_t = static_cast<time_t>(now_ts());
     struct tm local_t{};
     localtime_s(&local_t, &now_t);
     if (local_t.tm_min == 0) {
-        std::error_code ec;
-        fs::remove(cache_usage_path_, ec);
-        fs::remove(cache_plan_path_, ec);
+        clear_negative_cache(cache_usage_path_);
+        clear_negative_cache(cache_plan_path_);
+        force_usage_fetch_.store(true);
+        force_plan_fetch_.store(true);
     }
 
     std::string token = get_token();
@@ -707,7 +709,8 @@ void ClaudeCollector::do_fetch() {
     // --- Usage API ---
     int usage_status = 0;
     const double usage_req_ts = now_ts();  // 送信前の時刻を記録する理由は fetch_or_cache を参照
-    json usage_j = fetch_or_cache(cache_usage_path_, usage_ttl_, L"/api/oauth/usage", token, fetch_gen_, my_gen, &usage_status, &shutdown_);
+    const double usage_ttl = force_usage_fetch_.load() ? 0.0 : usage_ttl_;
+    json usage_j = fetch_or_cache(cache_usage_path_, usage_ttl, L"/api/oauth/usage", token, fetch_gen_, my_gen, &usage_status, &shutdown_);
     // 放棄された旧スレッドはキャッシュの保存にも状態の更新にも進まない。
     // fetching_ は新世代のものなので触れない
     if (my_gen != fetch_gen_.load()) return;
@@ -722,6 +725,8 @@ void ClaudeCollector::do_fetch() {
             usage_j["_ts"] = usage_req_ts;
             std::ofstream ofs(cache_usage_path_);
             ofs << usage_j.dump();
+            ofs.close();
+            if (ofs) force_usage_fetch_.store(false);
         }
         catch (const nlohmann::json::exception& e) { log_error("%s", e.what()); }
     }
@@ -795,7 +800,8 @@ void ClaudeCollector::do_fetch() {
     // shutdown 要求時は次のリクエストへ進まず早期終了する
     if (shutdown_.load()) { fetching_.store(false); return; }
 
-    json plan_j = fetch_or_cache(cache_plan_path_, 3600.0, L"/api/oauth/account", token, fetch_gen_, my_gen, nullptr, &shutdown_);
+    const double plan_ttl = force_plan_fetch_.load() ? 0.0 : 3600.0;
+    json plan_j = fetch_or_cache(cache_plan_path_, plan_ttl, L"/api/oauth/account", token, fetch_gen_, my_gen, nullptr, &shutdown_);
     // 放棄された旧スレッドはキャッシュの保存にも状態の更新にも進まない。
     // fetching_ は新世代のものなので触れない
     if (my_gen != fetch_gen_.load()) return;
@@ -854,6 +860,8 @@ void ClaudeCollector::do_fetch() {
                 plan_j = json{{"label", label}, {"_ts", now_ts()}};
                 std::ofstream ofs(cache_plan_path_);
                 ofs << plan_j.dump();
+                ofs.close();
+                if (ofs) force_plan_fetch_.store(false);
             }
         }
         catch (const nlohmann::json::exception& e) {

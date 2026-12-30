@@ -138,6 +138,10 @@ private:
     std::mutex         result_mutex_;
     // 初回フェッチフラグ（ネガティブキャッシュ無視に使用）。取得スレッドと update() の両方が書くため atomic
     std::atomic<bool>  first_fetch_ = true;
+    // 毎時 0 分の強制取得が未完了か（API ごと）。立っている間は有効期間内の正常キャッシュを使わず、
+    // 新しいキャッシュを保存できたときに下ろす。取得の中断や停滞をまたいで保つためメンバに置く
+    std::atomic<bool>  force_usage_fetch_ = false;
+    std::atomic<bool>  force_plan_fetch_  = false;
 
     // インスタンスごとに固定されるパス。init() で構築する
     // 取得失敗時は空 path のままにし、関連 I/O は静かに失敗させる（既存挙動互換）

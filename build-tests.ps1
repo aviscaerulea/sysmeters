@@ -33,7 +33,8 @@ $testSources = @(
     "tests\test_ring_buffer.cpp",
     "tests\test_config.cpp",
     "tests\test_alert_check.cpp",
-    "tests\test_renderer_layout.cpp"
+    "tests\test_renderer_layout.cpp",
+    "tests\test_collector_claude.cpp"
 )
 
 # 本体実装の取り込み
@@ -45,7 +46,8 @@ $prodSources = @(
     "src\config.cpp",
     "src\alert.cpp",
     "src\renderer.cpp",
-    "src\logger.cpp"
+    "src\logger.cpp",
+    "src\collector_claude.cpp"
 )
 $libs        = @("ole32.lib", "user32.lib")
 
