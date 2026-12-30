@@ -40,22 +40,27 @@ static std::wstring fmt_comma(int v)
 // ウィンドウレイアウト定数（クライアント領域内）
 static constexpr float PAD        = 11.f;   // 内側パディング
 static constexpr float SECTION_H  = 24.f;   // セクションラベル高さ（18pt 対応）
-static constexpr float GRAPH_H    = 54.f;   // 面グラフ高さ（Disk/Net）。60 の 90%
-static constexpr float GRAPH_H_LG = 86.f;  // CPU/GPU 面グラフ高さ
-static constexpr float BAR_H      = 16.f;   // 横バー高さ（20 * 0.8）
-static constexpr float CORE_BAR_H = 40.f;   // コア縦バー高さ
+static constexpr float NET_GRAPH_H = 46.f;
+static constexpr float GRAPH_H_LG = 73.f;
+static constexpr float TEXT_SMALL_GLYPH_H = 12.f;
+static constexpr float BAR_H      = TEXT_SMALL_GLYPH_H;
+static constexpr float CORE_BAR_H = 36.f;
+static constexpr float CLAUDE_ROW_H = 18.f;
 static constexpr float LINE_H     = 30.f;   // 1 行テキスト高さ（22pt 対応）
 static constexpr float GAP        = 6.f;    // 要素間ギャップ
 static constexpr float SECTION_GAP = 2.f;  // セクション間の追加スペース
 static constexpr float TOTAL_W    = 50.f;   // RAM/VRAM 総量テキスト幅（"64GB" 相当）
 static constexpr float DISK_GAP   = 20.f;  // Disk I/O グラフと Space バーの間ギャップ
 static constexpr float INFO_LINE_H = 27.f;  // Space 下テキスト行高さ（容量/GB/h）
+static constexpr float DISK_GBH_TOP = BAR_H + INFO_LINE_H - 6.f;
+static constexpr float TEXT_TINY_BASELINE = 16.f;
+static constexpr float DISK_GRAPH_H = DISK_GBH_TOP + TEXT_TINY_BASELINE;
 
 // トッププロセス表示（CPU/GPU 面グラフ内、大パーセンテージの右）のレイアウト定数
 // いずれも draw_cpu / draw_gpu のオーバーレイ矩形 ol を基準とする相対値
 static constexpr float TOPPROC_X     = 136.f;  // ol.left からの X オフセット
                                                // font_xlarge_ の "100.0%"（Consolas 40pt × 6 桁 ≒ 132px）+ 余白
-static constexpr float TOPPROC_Y     = 12.f;   // ol.top からの Y オフセット
+static constexpr float TOPPROC_Y     = 5.5f;   // ol.top からの Y オフセット
                                                // 大パーセンテージ（font_xlarge_ は矩形縦中央揃え）との見た目合わせの調整値（実画面評価による）
 static constexpr float TOPPROC_R     = 80.f;   // ol.right からの右余白
                                                // 右寄せの "HF:9999"（18pt × 7 桁 ≒ 69px）と衝突しない幅
@@ -81,11 +86,12 @@ inline float section_h_gpu(bool avail)  { return avail ? (SECTION_H + GRAPH_H_LG
 inline float section_h_mem()            { return (LINE_H - 1.f) + BAR_H + GAP; }
 inline float section_h_vram(bool avail) { return avail ? ((LINE_H - 1.f) + BAR_H + GAP)
                                                        : (LINE_H + GAP); }
-inline float section_h_disk(int n)      { return (LINE_H + GRAPH_H + GAP) * static_cast<float>(n); }
+inline float section_h_disk(int n)      { return (LINE_H + DISK_GRAPH_H + GAP) * static_cast<float>(n); }
 // ヘッダ 1 行（タイトル + DL/UL + IP 同一行）+ グラフ。旧 ▼/▲ 専用行の廃止後も
 // 見積り側だけ 2 行分残っていた過大見積りを実描画に合わせて是正した
-inline float section_h_net()            { return LINE_H + GRAPH_H + GAP; }
-inline float section_h_claude()         { return (LINE_H - 3.f) + SECTION_H * 2.f + GAP; }
+inline float section_h_net()            { return LINE_H + NET_GRAPH_H + GAP; }
+inline float section_h_claude()         { return (LINE_H - 3.f) + CLAUDE_ROW_H * 2.f + GAP; }
+static_assert((CLAUDE_ROW_H - BAR_H) / 2.f + GAP >= 4.f, "scoped_bar_px の上限 4px が 7d バー下の余白に収まらない");
 }
 
 // 可視ドライブ数を数える（paint() と compute_preferred_height() の高さ契約の単一ソース）
@@ -793,16 +799,12 @@ float Renderer::draw_mem_bar_section(const wchar_t* label, float usage_pct, floa
         }
     }
 
-    // 総量テキストをバー右側に表示。
-    // DirectWrite の PARAGRAPH_ALIGNMENT_FAR はラインボックス下端を矩形下端に揃える。
-    // Consolas のディセントの分だけ視覚的文字底辺はラインボックス下端より
-    // 上にずれるため、矩形下端を BAR_H + 3px（視覚調整値）に拡張してベースラインをバー下端に合わせる。
     wchar_t totbuf[16];
     swprintf_s(totbuf, L"%2.0fGB", total_gb);
     set_brush_color(brush_text_, cfg.col_text);
-    D2D1_RECT_F tr2 = D2D1::RectF(x + ww - TOTAL_W, y, x + ww, y + BAR_H + 3.f);
+    D2D1_RECT_F tr2 = D2D1::RectF(x + ww - TOTAL_W, y, x + ww, y + BAR_H);
     draw_text_aligned(totbuf, font_small_, tr2, brush_text_,
-                      DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+                      DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 
     return y0 + section_h_mem();
 }
@@ -862,7 +864,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         font_tiny_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
 
         float max_val = max(10.f, max(buf_max(dm.read_history), buf_max(dm.write_history)));
-        D2D1_RECT_F gr = D2D1::RectF(x, y + LINE_H, x + gw, y + LINE_H + GRAPH_H);
+        D2D1_RECT_F gr = D2D1::RectF(x, y + LINE_H, x + gw, y + LINE_H + DISK_GRAPH_H);
         draw_area_graph(dm.read_history,  max_val, gr, cfg.col_disk_read);
         draw_area_graph(dm.write_history, max_val, gr, cfg.col_disk_write, false);
 
@@ -871,7 +873,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
             wchar_t tbuf[16];
             swprintf_s(tbuf, L"%3.0f\u2103", dm.smart_temp_celsius);
             set_brush_color(brush_text_, temp_color(dm.smart_temp_celsius, cfg.warn_temp_caution, cfg.warn_temp_critical), 0.9f);
-            D2D1_RECT_F ol = D2D1::RectF(x + 4.f, y + LINE_H + 4.f, x + gw - 4.f, y + LINE_H + GRAPH_H - 4.f);
+            D2D1_RECT_F ol = D2D1::RectF(x + 4.f, y + LINE_H + 4.f, x + gw - 4.f, y + LINE_H + DISK_GRAPH_H - 4.f);
             draw_text_aligned(tbuf, font_large_, ol, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
 
@@ -893,9 +895,8 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         set_brush_color(brush_text_, sp_col);
         draw_text_aligned(sbuf, font_small_, str, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
 
-        // バー（LINE_H の下から BAR_H 分）
         uint32_t bar_col = (dm.used_pct >= cfg.warn_disk_space_pct) ? COL_WARN_RED : cfg.col_graph_fill;
-        D2D1_RECT_F br = D2D1::RectF(sx, y + LINE_H + 2.f, sx + sw, y + LINE_H + 2.f + BAR_H);
+        D2D1_RECT_F br = D2D1::RectF(sx, y + LINE_H, sx + sw, y + LINE_H + BAR_H);
         draw_hbar(dm.used_pct, 100.f, br, bar_col);
 
         // 容量テキスト（バーの下、右寄せ）
@@ -908,8 +909,8 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
         }
         // 容量テキストと GB/h 行は補助情報のため、font_small_ よりひと回り小さい font_tiny_ で控えめに
         set_brush_color(brush_text_, cfg.col_text, 0.5f);
-        float gt = y + LINE_H + 2.f + BAR_H;
-        // 容量テキストはフォント縮小に合わせてベースラインを 2px 下げる（GB/h 行は gt 基準のまま据え置き）
+        float gt = y + LINE_H + BAR_H;
+        // 容量テキストはフォント縮小に合わせてベースラインを 2px 下げる
         D2D1_RECT_F gbr = D2D1::RectF(sx, gt + 2.f, sx + sw, gt + 2.f + INFO_LINE_H);
         draw_text_aligned(gbuf, font_tiny_, gbr, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
 
@@ -919,7 +920,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
             swprintf_s(smuf, L"%.1f GB/h", dm.smart_write_gbh);
             uint32_t gbh_col = (dm.smart_write_gbh >= cfg.warn_disk_gbh) ? COL_WARN_RED : cfg.col_text;
             set_brush_color(brush_text_, gbh_col, 0.45f);
-            float st = gt + INFO_LINE_H - 6.f;
+            float st = y + LINE_H + DISK_GBH_TOP;
             D2D1_RECT_F smr = D2D1::RectF(sx, st, sx + sw, st + INFO_LINE_H);
             draw_text_aligned(smuf, font_tiny_, smr, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
@@ -985,7 +986,7 @@ float Renderer::draw_net(const NetMetrics& m, const AppConfig& cfg, float y) {
 
     // グラフ
     float max_val = max(500.f, max(buf_max(m.send_history), buf_max(m.recv_history)));
-    D2D1_RECT_F gr = D2D1::RectF(x, y, x + ww, y + GRAPH_H);
+    D2D1_RECT_F gr = D2D1::RectF(x, y, x + ww, y + NET_GRAPH_H);
     draw_area_graph(m.recv_history, max_val, gr, cfg.col_net_recv);
     draw_area_graph(m.send_history, max_val, gr, cfg.col_net_send, false);
 
@@ -1109,11 +1110,9 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
                          float delta_start_pct = -1.f,
                          double window_secs = 0.0,
                          int turns_left = -1) {
-        static constexpr float CLAUDE_BAR_H = BAR_H;  // VRAM 等と同じバー高さに揃える
-
         // ラベル（"5h"/"7d"）は常に通常色で左寄せ、パーセンテージは条件付き色・フォントで右寄せ
         // 行内テキスト（ラベル・%・リセット時刻・残ターン数）はすべて段落中央揃えで縦位置を揃える
-        D2D1_RECT_F lr = D2D1::RectF(x, y, x + LBL_W, y + SECTION_H);
+        D2D1_RECT_F lr = D2D1::RectF(x, y, x + LBL_W, y + CLAUDE_ROW_H);
         set_brush_color(brush_text_, avail ? cfg.col_text : COL_TEMP_NORMAL);
         draw_text_aligned(lbl, font_small_, lr, brush_text_,
                           DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -1149,8 +1148,8 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
         // バー（ラベル右端からリセット時刻左端まで）
         // 未取得時もプレースホルダ "--:--" を右側に描画するため、常に RESET_W 分の余白を確保する
         float bar_right = x + ww - RESET_W;
-        float bar_top   = y + (SECTION_H - CLAUDE_BAR_H) / 2.f;  // 行内で縦中央揃え
-        D2D1_RECT_F br  = D2D1::RectF(x + LBL_W + 4.f, bar_top, bar_right, bar_top + CLAUDE_BAR_H);
+        float bar_top   = y + (CLAUDE_ROW_H - BAR_H) / 2.f;  // 行内で縦中央揃え
+        D2D1_RECT_F br  = D2D1::RectF(x + LBL_W + 4.f, bar_top, bar_right, bar_top + BAR_H);
         set_brush_color(brush_fill_, COL_BAR_BG);
         render_target_->FillRectangle(br, brush_fill_);
 
@@ -1223,7 +1222,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
             DWRITE_TEXT_METRICS remain_tm{};
             if (SUCCEEDED(dwrite_factory_->CreateTextLayout(
                     remain_buf, static_cast<UINT32>(wcslen(remain_buf)),
-                    font_pace_remain_, 10000.f, SECTION_H, &remain_layout))) {
+                    font_pace_remain_, 10000.f, CLAUDE_ROW_H, &remain_layout))) {
                 remain_layout->GetMetrics(&remain_tm);
                 remain_layout->Release();
             }
@@ -1232,7 +1231,7 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
                 set_brush_color(brush_text_, 0x000000);
                 // 見た目の微調整として基準位置から左に 1px、上に 1px ずらす
                 draw_text_aligned(remain_buf, font_pace_remain_,
-                    D2D1::RectF(br.left + 3.f, y - 1.f, br.right, y + SECTION_H - 1.f),
+                    D2D1::RectF(br.left + 3.f, y - 1.f, br.right, y + CLAUDE_ROW_H - 1.f),
                     brush_text_, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             }
         }
@@ -1261,22 +1260,22 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
             if (p0 && p1 && p2) {
                 // 右から：時刻 → 曜日 → 日付 の順に描画
                 float rx = x + ww;
-                draw_right(p2, D2D1::RectF(rx - TIME_W, y, rx, y + SECTION_H));
+                draw_right(p2, D2D1::RectF(rx - TIME_W, y, rx, y + CLAUDE_ROW_H));
                 rx -= TIME_W + DAY_GAP;
-                draw_right(p1, D2D1::RectF(rx - DAY_W, y, rx, y + SECTION_H));
+                draw_right(p1, D2D1::RectF(rx - DAY_W, y, rx, y + CLAUDE_ROW_H));
                 rx -= DAY_W + DAY_GAP;
-                draw_right(p0, D2D1::RectF(x + ww - RESET_W, y, rx, y + SECTION_H));
+                draw_right(p0, D2D1::RectF(x + ww - RESET_W, y, rx, y + CLAUDE_ROW_H));
             }
             else {
                 // 5h 形式（"HH:MM"）：通常描画
-                draw_right(rtbuf, D2D1::RectF(x + ww - RESET_W, y, x + ww, y + SECTION_H));
+                draw_right(rtbuf, D2D1::RectF(x + ww - RESET_W, y, x + ww, y + CLAUDE_ROW_H));
             }
         }
         else {
             // 未取得時、またはアクティブなウィンドウが無いときのプレースホルダ
             // （API 取得完了で本来の時刻に置き換わる）
             set_brush_color(brush_text_, COL_TEMP_NORMAL, 1.0f);
-            draw_right(L"--:--", D2D1::RectF(x + ww - RESET_W, y, x + ww, y + SECTION_H));
+            draw_right(L"--:--", D2D1::RectF(x + ww - RESET_W, y, x + ww, y + CLAUDE_ROW_H));
         }
         // 5h 残ターン数（ヘッダ行の Sessions と同じフォントサイズと補助情報トーン）
         // 主情報である使用率とリセット時刻より主張を抑えるため、同じ補助情報である
@@ -1295,13 +1294,13 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
             draw_text_aligned(tbuf, font_tiny_,
                               D2D1::RectF(bar_right + 4.f, y,
                                           x + ww - TIME_W - DAY_GAP - DAY_W - DAY_GAP - DATE_DAY_W,
-                                          y + SECTION_H),
+                                          y + CLAUDE_ROW_H),
                               brush_text_,
                               DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
-        // 5h と 7d の行送りは SECTION_H のみ。視覚的な隙間を詰めるため GAP を含めない。
+        // 5h と 7d の行送りは CLAUDE_ROW_H のみ。視覚的な隙間を詰めるため GAP を含めない。
         // セクション末尾のギャップは section_h_claude() に含まれる。
-        y += SECTION_H;
+        y += CLAUDE_ROW_H;
     };
 
     float five_h_delta_start  = calc_delta_start_pct(m.five_h_history,  cfg.claude_delta_window_min);
@@ -1377,15 +1376,13 @@ float Renderer::draw_claude(const ClaudeMetrics& m, const AppConfig& cfg, float 
     // 7d バー下端に隙間なく密着する塗り矩形のみ（縦幅は cfg.claude_scoped_bar_px、0 = 非表示）。
     // バー全幅 = スコープ枠の 100%。
     // テキスト・背景トラックは持たず、行高（section_h_claude）にも影響しない。
-    // 縦幅は config 側で 0〜4 にクランプ済みで、行内のバー下余白 (SECTION_H - BAR_H) / 2 = 4px に
-    // 必ず収まるためレイアウト調整は不要。
     // weekly_scoped を返さないアカウントでは非表示（seven_d_scoped_pct < 0）
     if (m.avail && m.seven_d_scoped_pct >= 0.f && cfg.claude_scoped_bar_px > 0) {
         float bar_left  = x + LBL_W + 4.f;
         float bar_right = x + ww - RESET_W;
         float fill_w = std::clamp(m.seven_d_scoped_pct, 0.f, 100.f) / 100.f * (bar_right - bar_left);
         if (fill_w > 0.f) {
-            float top = y - (SECTION_H - BAR_H) / 2.f;  // draw_bar が y を進めた後なので、これが 7d バー下端
+            float top = y - (CLAUDE_ROW_H - BAR_H) / 2.f;  // draw_bar が y を進めた後なので、これが 7d バー下端
             // 100% 到達時は警告色（col_claude_scoped_bar_warn）で塗り、それ以外は通常色。
             // 判定は AlertManager の CLAUDE_*_SCOPED と同一条件（100% 到達）で同時に発火する
             uint32_t bar_col = (m.seven_d_scoped_pct >= 100.f)
