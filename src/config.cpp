@@ -2,8 +2,10 @@
 #include "config.hpp"
 #include <toml.hpp>
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <system_error>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -84,7 +86,11 @@ AppConfig load_config(const std::string& path) {
 
         // 型別の TOML 値取得ヘルパ（キー不在・型不一致・パースエラー時はデフォルト値を返す）
         auto get_int = [&](const char* sec, const char* key, int def) -> int {
-            try { return toml::find_or(data, sec, key, def); }
+            try {
+                const int64_t v = toml::find_or<int64_t>(data, sec, key, static_cast<int64_t>(def));
+                return static_cast<int>(std::clamp<int64_t>(v, std::numeric_limits<int>::min(),
+                                                               std::numeric_limits<int>::max()));
+            }
             catch (...) { return def; }
         };
         auto get_u32 = [&](const char* sec, const char* key, uint32_t def) -> uint32_t {

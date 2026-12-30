@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 
 namespace {
@@ -93,6 +94,19 @@ width = 50
 )");
     AppConfig cfg = load_config(path);
     CHECK(cfg.win_width == 80);
+}
+
+TEST_CASE("load_config: int 範囲を超える整数は近い側の限界値に補正される（CFG-9）") {
+    auto path = write_temp_toml(R"(
+[threshold]
+handles     = 4294967296
+uptime_days = 3000000000
+threads     = -4294967295
+)");
+    AppConfig cfg = load_config(path);
+    CHECK(cfg.warn_handles     == 9999999);
+    CHECK(cfg.warn_uptime_days == std::numeric_limits<int>::max());
+    CHECK(cfg.warn_threads     == 0);
 }
 
 TEST_CASE("load_config: temp_caution >= temp_critical のとき critical を補正") {
