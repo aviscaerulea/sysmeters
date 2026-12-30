@@ -132,7 +132,10 @@ static void log_write(const char* level, const char* fmt, va_list args) {
 
         if (len > 0) {
             DWORD written;
-            WriteFile(g_file, line, static_cast<DWORD>(len), &written, nullptr);
+            if (!WriteFile(g_file, line, static_cast<DWORD>(len), &written, nullptr)) {
+                CloseHandle(g_file);
+                g_file = INVALID_HANDLE_VALUE;
+            }
         }
     }
 
