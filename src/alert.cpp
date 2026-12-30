@@ -489,7 +489,7 @@ uint32_t AlertManager::check(const AllMetrics& m, const AppConfig& cfg, bool mut
                                    float warn, float reset) {
         // 均等消費ペースは描画側と同じ claude_expected_pct で現在時刻基準に算出し、
         // 警告音と画面の警告色の判定を一致させる。
-        // 0 のとき（リセット時刻未取得＝タイミング不明）は超過率を計算できないため判定しない。
+        // 0 のとき（リセット時刻が未取得、またはウィンドウ幅より先）は超過率を計算できないため判定しない。
         // 100 になるのはリセット時刻の通過後だけで、手元の使用率は終わったウィンドウの値のため判定しない
         const float expected = claude_expected_pct(resets_ts, window_secs);
         if (expected <= 0.f || expected >= 100.f) return;
