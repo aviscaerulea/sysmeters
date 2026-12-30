@@ -233,6 +233,12 @@ static void set_brush_color(ID2D1SolidColorBrush* b, uint32_t rgb, float alpha =
     b->SetColor(from_rgb(rgb, alpha));
 }
 
+// 補助情報テキストの不透明度
+// 警告の赤は、通常色と同じ不透明度では黒背景に沈むため 0.8 へ上げる
+static float subdued_text_alpha(uint32_t rgb, float normal_alpha) {
+    return rgb == COL_WARN_RED ? 0.8f : normal_alpha;
+}
+
 // 整列指定付きテキスト描画
 // フォントの整列状態を一時変更して text を 1 回描画し、既定（LEADING / NEAR）へ戻す。
 // IDWriteTextFormat の整列は共有可変状態のため、呼び出し側の手動復元（戻し忘れで
@@ -546,7 +552,7 @@ float Renderer::draw_os(const OsMetrics& m, const AppConfig& cfg, float y) {
         }
     }
 
-    // アップタイム（右寄せ、alpha 0.6）
+    // アップタイム（右寄せ）
     if (m.uptime_ms > 0) {
         ULONGLONG secs  = m.uptime_ms / 1000;
         ULONGLONG mins  = (secs / 60) % 60;
@@ -560,7 +566,7 @@ float Renderer::draw_os(const OsMetrics& m, const AppConfig& cfg, float y) {
             swprintf_s(ubuf, L"%02llu時間%02llu分", hours, mins);
 
         uint32_t uptime_col = (secs > static_cast<ULONGLONG>(cfg.warn_uptime_days) * 86400) ? COL_WARN_RED : cfg.col_text;
-        set_brush_color(brush_text_, uptime_col, 0.6f);
+        set_brush_color(brush_text_, uptime_col, subdued_text_alpha(uptime_col, 0.6f));
         draw_text_aligned(ubuf, font_small_, D2D1::RectF(x, y, x + ww, y + SECTION_H),
                           brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
@@ -676,7 +682,7 @@ float Renderer::draw_cpu(const CpuMetrics& m, const MemMetrics& mem, const AppCo
         for (auto& p : parts) {
             uint32_t col = (p.val > p.warn) ? COL_WARN_RED : cfg.col_text;
             D2D1_RECT_F r = D2D1::RectF(right - p.w, y, right, y + SECTION_H);
-            set_brush_color(brush_text_, col, 0.6f);
+            set_brush_color(brush_text_, col, subdued_text_alpha(col, 0.6f));
             render_target_->DrawText(p.text, static_cast<UINT32>(wcslen(p.text)),
                                      font_tiny_, r, brush_text_);
             right -= p.w;
@@ -919,7 +925,7 @@ float Renderer::draw_disk(const std::vector<DiskMetrics>& disks, const Visibilit
             wchar_t smuf[32];
             swprintf_s(smuf, L"%.1f GB/h", dm.smart_write_gbh);
             uint32_t gbh_col = (dm.smart_write_gbh >= cfg.warn_disk_gbh) ? COL_WARN_RED : cfg.col_text;
-            set_brush_color(brush_text_, gbh_col, 0.45f);
+            set_brush_color(brush_text_, gbh_col, subdued_text_alpha(gbh_col, 0.45f));
             float st = y + LINE_H + DISK_GBH_TOP;
             D2D1_RECT_F smr = D2D1::RectF(sx, st, sx + sw, st + INFO_LINE_H);
             draw_text_aligned(smuf, font_tiny_, smr, brush_text_, DWRITE_TEXT_ALIGNMENT_TRAILING);
