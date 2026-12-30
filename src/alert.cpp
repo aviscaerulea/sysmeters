@@ -39,7 +39,7 @@ struct SoundParam {
 
 // 19kHz 不可聴トーンをバッファに書き込む
 //
-// ナイキスト周波数を超える場合は無音にフォールバックする。
+// 19kHz がナイキスト周波数以上となる場合は無音にフォールバックする。
 static void fill_tone_buffer(BYTE* buf, UINT32 frames,
                               const WAVEFORMATEX& fmt, double& phase) {
     if (TONE_FREQ_HZ >= static_cast<int>(fmt.nSamplesPerSec / 2)) {
