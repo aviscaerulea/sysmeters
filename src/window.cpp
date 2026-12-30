@@ -256,7 +256,10 @@ bool AppWindow::create(HINSTANCE hinstance, const AppConfig& cfg) {
     UpdateWindow(hwnd_);
 
     // 優先度の初回判定。表示前のウィンドウは完全隠蔽と判定され優先度が下がるため、表示後に行う
-    if (cfg_->priority_control_enable) update_process_priority();
+    if (cfg_->priority_control_enable) {
+        current_priority_class_ = GetPriorityClass(GetCurrentProcess());
+        update_process_priority();
+    }
 
     // GitHub の更新チェックを開始（設定有効時のみ、別スレッドで非同期実行）
     start_update_check();

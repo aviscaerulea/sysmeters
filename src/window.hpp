@@ -176,7 +176,7 @@ private:
     void set_startup(bool enable);// Windows スタートアップに現在の実行ファイルを登録 / 解除する
 
     // プロセス優先度自動制御
-    DWORD current_priority_class_  = NORMAL_PRIORITY_CLASS;      // 直前に適用した優先度クラス（差分検知用キャッシュ）
+    DWORD current_priority_class_  = NORMAL_PRIORITY_CLASS;      // 現在の優先度クラス（差分検知用。制御が有効なら起動時の実際の値で始め、適用のたびに更新する）
     int   compute_occlusion_percent();
     void  update_process_priority();
     void  restore_process_priority();
