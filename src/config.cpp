@@ -249,7 +249,7 @@ AppConfig load_config(const std::string& path) {
     cfg.claude_delta_window_7d_min = std::clamp(cfg.claude_delta_window_7d_min, 0, 2880);
 
     // 上位モデル専用 7d ミニバー縦幅のサニティチェック（0〜4px）
-    // 4px 超は 7d バー行内の下余白に収まらずレイアウト変更を要するため上限とする。0 は非表示
+    // 7d バー下の余白に描くため上限は 4px とする。0 は非表示
     cfg.claude_scoped_bar_px = std::clamp(cfg.claude_scoped_bar_px, 0, 4);
 
     // 5h リセット通知の下限使用率サニティチェック（0〜100%）
