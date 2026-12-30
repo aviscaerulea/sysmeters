@@ -1105,7 +1105,6 @@ void AppWindow::update_process_priority() {
 }
 
 // プロセス優先度を NORMAL へ戻す
-// 終了処理から呼び、自動制御で下げた/上げた優先度を既定へ復元する
 void AppWindow::restore_process_priority() {
     if (current_priority_class_ == NORMAL_PRIORITY_CLASS) return;
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
