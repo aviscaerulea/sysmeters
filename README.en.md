@@ -48,7 +48,7 @@ Notifications and alert sounds, except for temperature warnings, stop automatica
 - Administrator privileges are not required, except for displaying CPU temperature
 - Displaying CPU temperature requires installing the **PawnIO driver** (`winget install namazso.PawnIO`) and running sysmeters as administrator
 - Monitoring GPU and VRAM requires an NVIDIA GPU (shows `N/A` without one)
-- Displaying Claude Code usage requires being logged in via `claude login`
+- Displaying Claude Code usage requires being logged in via `claude auth login`
 
 ### Steps
 
@@ -88,13 +88,15 @@ Once started, an icon appears in the system tray (notification area). Left-click
 
 | Menu item | What it does |
 |---|---|
-| 表示項目 (Display items) | Chooses which items and drives to show (warnings continue for hidden drives) |
+| 常に最前面に表示 (Always on top) | Keeps the window from being hidden by other windows |
+| 表示項目 (Display items) | Chooses which items and drives to show (warnings continue for hidden items) |
 | コンパクト表示 (Compact mode) | Shrinks the whole display |
 | Toast 通知 (Toast notifications) | Turns Toast notifications for warnings on or off |
+| 5h リセット通知 (5h reset notification) | Turns the notification for 5-hour window resets on or off |
 | フルスクリーン時は通知しない (Do not notify in fullscreen) | Stops notifications and alert sounds while a fullscreen application is running on the primary monitor (except for temperature warnings by default) |
 | 常に警告通知を有効にする (Always enable warning notifications) | Chooses which warnings still reach you in fullscreen |
 | スタートアップ登録 (Startup registration) | Starts sysmeters automatically with Windows |
-| 設定ファイル (Configuration file) | Opens the configuration file |
+| 設定ファイル (Configuration file) | Opens `sysmeters.toml` |
 
 Read the Claude Code display as follows.
 
@@ -113,7 +115,7 @@ Read the Claude Code display as follows.
 
 ## Configuration
 
-`sysmeters.toml` lets you change the appearance, warning thresholds, and more. Every item is explained in the comments in that file (in Japanese).
+`sysmeters.toml` lets you change the appearance, warning thresholds, and more. Every item is explained in the comments in that file (in Japanese). Changes take effect the next time you start sysmeters.
 
 > [!TIP]
 > Rather than editing `sysmeters.toml` directly, it is recommended to write only the items you change in `sysmeters.local.toml` in the same directory. Its values take precedence, and your settings remain when `sysmeters.toml` is updated by a version upgrade.
@@ -145,6 +147,7 @@ If you extracted the ZIP, specify the absolute path of the extracted `sysmeters.
 
 ## Limitations
 
+- The position you move the window to is not saved, and the next start shows it at the position specified in `[window]` of the configuration file
 - Only fixed drives are shown, up to 8, and virtual drives such as Google Drive are not shown
 - Disk temperature and write volume are shown only for NVMe SSDs
 - The statusline integration works only on Pro / Max plans, and does not instantly reflect the dedicated quota for higher-tier models or extra usage charges
