@@ -452,6 +452,7 @@ static const char* BETA_HEADER = "oauth-2025-04-20";
 //
 // キャッシュ有効期間内ならキャッシュを返す。ネガティブキャッシュ（"error" フィールドあり）は nullptr。
 // キャッシュなし・期限切れなら HTTP GET を実行し、失敗時はエラーキャッシュを保存して nullptr を返す。
+// cancel による中断は失敗に含めず、キャッシュを変えずに nullptr を返す。
 // 戻り値に "_ts" が含まれていればキャッシュヒット、含まれなければ新規取得を示す。
 static json fetch_or_cache(const fs::path& cache_path, double ttl,
                             const std::wstring& api_path, const std::string& token,
@@ -472,6 +473,7 @@ static json fetch_or_cache(const fs::path& cache_path, double ttl,
     // 通信中に放棄されたスレッドは、新世代が書いたキャッシュをエラーで上書きしない
     if (my_gen != gen.load()) return nullptr;
     if (body.empty()) {
+        if (cancel && cancel->load()) return nullptr;
         try {
             std::ofstream ofs(cache_path);
             ofs << json{{"error", true}, {"_ts", req_ts}}.dump();
