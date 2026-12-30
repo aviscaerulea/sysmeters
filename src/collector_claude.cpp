@@ -65,6 +65,7 @@ static constexpr uint64_t FETCH_STALL_TIMEOUT_MS = 90000;
 static constexpr int NUDGE_MAX_ATTEMPTS = 3;
 
 // nudge を再発火するまでの最小間隔（ms）。間隙キーの異同に依らない大域下限。
+// この値を縮めるときは、取得間隔の設定上限（config.cpp）も見直す。
 // claude.exe の起動から消費が Usage API へ反映されるまでの遅延（数分）を十分に超える値とする。
 // 短すぎると成功した nudge を空振りと誤認して重複起動する。
 // キーが変わった場合にも適用する理由：API 応答形式の揺れ（resets_at の null 形式と過去値形式）で
@@ -448,6 +449,15 @@ static void apply_plan_json(const json& plan_j, ClaudeMetrics& result) {
 // Anthropic API beta ヘッダの値（OAuth エンドポイント有効化用）。API バージョン更新時は要変更。
 static const char* BETA_HEADER = "oauth-2025-04-20";
 
+// 失敗を記録し、失敗の有効期間が過ぎるまで再取得を抑止する
+static void write_negative_cache(const fs::path& cache_path, double req_ts) {
+    try {
+        std::ofstream ofs(cache_path);
+        ofs << json{{"error", true}, {"_ts", req_ts}}.dump();
+    }
+    catch (...) {}
+}
+
 // キャッシュヒット or API 取得を行うヘルパー
 //
 // キャッシュ有効期間内ならキャッシュを返す。ネガティブキャッシュ（"error" フィールドあり）は nullptr。
@@ -474,11 +484,7 @@ static json fetch_or_cache(const fs::path& cache_path, double ttl,
     if (my_gen != gen.load()) return nullptr;
     if (body.empty()) {
         if (cancel && cancel->load()) return nullptr;
-        try {
-            std::ofstream ofs(cache_path);
-            ofs << json{{"error", true}, {"_ts", req_ts}}.dump();
-        }
-        catch (...) {}
+        write_negative_cache(cache_path, req_ts);
         return nullptr;
     }
     try {
@@ -486,6 +492,7 @@ static json fetch_or_cache(const fs::path& cache_path, double ttl,
     }
     catch (const nlohmann::json::exception& e) {
         log_error("%s", e.what());
+        write_negative_cache(cache_path, req_ts);
         return nullptr;
     }
 }
@@ -776,7 +783,7 @@ void ClaudeCollector::do_fetch() {
                 if (nudge_enable_) {
                     // usage_j はキャッシュヒットの値でもよい。リセット前に取得した値で判定するため、
                     // リセット直後に消費が始まっていても発火し得るが、ERR 経路と同じく低コストの誤発火として
-                    // 許容する。新規取得を待つと、発火が最大で取得間隔分（設定上限 3600 秒）遅れる。
+                    // 許容する。新規取得を待つと、発火が最大で取得間隔分（設定上限 1200 秒）遅れる。
                     // 終了したウィンドウの識別子が不明なケース（null 形式の間隙中に起動し、キャッシュにも
                     // resets_at が残っていない）は固定キー 1 で発火させる。重複は claim_nudge が抑止できる
                     time_t ended = (rts > 0) ? rts
