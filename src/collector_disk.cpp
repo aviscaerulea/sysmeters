@@ -213,6 +213,7 @@ void DiskCollector::update_space(std::vector<DiskMetrics>& disks) {
 static void query_nvme_smart(int phys_drive, DiskMetrics& dm) {
     dm.smart_avail = false;
     dm.smart_temp_avail = false;
+    dm.smart_write_gbh = 0.f;
     if (phys_drive < 0) return;
 
     wchar_t drv_path[32];
